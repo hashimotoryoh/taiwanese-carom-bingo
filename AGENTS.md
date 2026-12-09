@@ -100,7 +100,7 @@ npx vitest                                     # watch モード
 npm run cleanup
 ```
 
-Node バージョンは `.node-version`（24.11.0）に従うこと。
+Node バージョンは `.node-version`（24.24.0）に従うこと。
 
 ## アーキテクチャ
 
