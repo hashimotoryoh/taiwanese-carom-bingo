@@ -28,35 +28,38 @@
   },
   "dependencies": {
     "@netlify/database": "^1.1.0",
-    "nuxt": "^4.5.1",
-    "vue": "^3.5.40",
-    "vue-router": "^5.2.0"
+    "nuxt": "^4.7.1",
+    "vue": "^3.5.47",
+    "vue-router": "^5.6.1"
   },
   "devDependencies": {
-    "@nuxt/eslint": "^1.16.0",
-    "@types/node": "^26.1.1",
-    "@vitejs/plugin-vue": "^6.0.8",
-    "@vitest/coverage-v8": "^4.1.10",
-    "@vue/test-utils": "^2.4.11",
-    "eslint": "^10.7.0",
-    "happy-dom": "^20.11.1",
-    "netlify-cli": "^26.2.0",
-    "prettier": "^3.9.6",
+    "@nuxt/eslint": "^1.17.0",
+    "@types/node": "^26.6.11",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitest/coverage-v8": "^4.1.12",
+    "@vue/test-utils": "^2.6.0",
+    "eslint": "^10.16.0",
+    "happy-dom": "^21.0.4",
+    "netlify-cli": "^27.23.1",
+    "prettier": "^3.10.2",
     "typescript": "^6.0.3",
-    "unplugin-auto-import": "^21.0.0",
-    "vitest": "^4.1.10"
+    "unplugin-auto-import": "^21.1.0",
+    "vitest": "^4.1.12"
   },
   "overrides": {
     "@opentelemetry/core": "^2.10.0",
     "@opentelemetry/api": "1.8.0",
-    "esbuild": "^0.28.1",
+    "esbuild": "^0.28.2",
     "sharp": "^0.35.3",
     "@fastify/static": "^10.1.2",
-    "brace-expansion": "^5.0.8"
+    "brace-expansion": "^5.0.8",
+    "glob": "^14.0.9",
+    "minimatch": "^11.0.12",
+    "tar": "^8.1.5"
   },
   "allowScripts": {
-    "esbuild@0.28.1": true,
+    "esbuild@0.28.2": true,
     "fsevents@2.3.3": true,
-    "unrs-resolver@1.12.2": true
+    "unrs-resolver@1.13.0": true
   }
 }
