@@ -28,7 +28,7 @@
   },
   "dependencies": {
     "@netlify/database": "^1.1.0",
-    "nuxt": "^4.5.1",
+    "nuxt": "^4.6.4",
     "vue": "^3.5.40",
     "vue-router": "^5.2.0"
   },
@@ -39,8 +39,8 @@
     "@vitest/coverage-v8": "^4.1.10",
     "@vue/test-utils": "^2.4.11",
     "eslint": "^10.7.0",
-    "happy-dom": "^20.11.1",
-    "netlify-cli": "^26.2.0",
+    "happy-dom": "^21.0.4",
+    "netlify-cli": "^27.23.1",
     "prettier": "^3.9.6",
     "typescript": "^6.0.3",
     "unplugin-auto-import": "^21.0.0",
@@ -50,9 +50,9 @@
     "@opentelemetry/core": "^2.10.0",
     "@opentelemetry/api": "1.8.0",
     "esbuild": "^0.28.1",
-    "sharp": "^0.35.3",
+    "sharp": "^0.35.6",
     "@fastify/static": "^10.1.2",
-    "brace-expansion": "^5.0.8"
+    "brace-expansion": "^5.1.4"
   },
   "allowScripts": {
     "esbuild@0.28.1": true,
