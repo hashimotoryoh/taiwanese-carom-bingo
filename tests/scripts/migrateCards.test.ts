@@ -47,6 +47,10 @@ describe('migrateCards', () => {
           body.cards.forEach((card: BingoCard) => target.set(card.id, card))
           return Response.json({})
         }
+        if (init?.method === 'DELETE') {
+          target.delete(url.split('/').at(-1)!)
+          return Response.json({ ok: true })
+        }
         if (!url.startsWith(SOURCE)) return Response.json([...target.values()])
         return Response.json(sources[Math.min(reads++, sources.length - 1)])
       }),
@@ -63,10 +67,21 @@ describe('migrateCards', () => {
   })
 
   it('移行元の更新が続く場合は中止する', async () => {
-    stubChangingSource(Array.from({ length: 20 }, (_, i) => revision(i)))
+    const target = stubChangingSource(Array.from({ length: 20 }, (_, i) => revision(i)))
     await expect(migrateCards({ source: SOURCE, target: TARGET, withToken })).rejects.toThrow(
       '更新が続いている',
     )
+    expect(target.size).toBe(0)
+  })
+
+  it('失敗したら取り込んだカードを取り除き、再実行で最初からやり直せる', async () => {
+    // 1回目は取り込み中に移行元のカードが1枚削除され、照合が一致しなくなる
+    const target = stubChangingSource([cards, cards.slice(0, 1)])
+    const migrate = () => migrateCards({ source: SOURCE, target: TARGET, withToken })
+    await expect(migrate()).rejects.toThrow('一致しません')
+    expect(target.size).toBe(0)
+    expect(await migrate()).toBe(1)
+    expect([...target.values()]).toEqual(cards.slice(0, 1))
   })
 
   it('移行先にカードがあれば何も書き込まない', async () => {

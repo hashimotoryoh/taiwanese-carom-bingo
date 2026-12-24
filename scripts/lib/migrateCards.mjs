@@ -44,9 +44,17 @@ export async function importCards(
   }
 }
 
+async function deleteCards(baseUrl, ids) {
+  for (const id of ids) {
+    const res = await fetch(`${baseUrl}/api/cards/${id}`, { method: 'DELETE' })
+    if (!res.ok) throw new Error(`カード ${id} を削除できませんでした（HTTP ${res.status}）`)
+  }
+}
+
 /**
  * 移行先が空の場合に限り、移行元の全カードを取り込んで照合する。
  * 移行先にカードがあれば何もしない（移行後の記録を古いデータで上書きしないため）。
+ * 途中で失敗した場合は、再実行で最初からやり直せるよう、取り込んだカードを移行先から取り除く。
  * @param withToken 一時的な認証トークンを有効にして処理を実行し、終わったら無効に戻す関数
  * @returns 取り込んだ枚数。移行済みなら null
  */
@@ -59,22 +67,33 @@ export async function migrateCards({ source, target, withToken, log = () => {} }
   const rolls = cards.reduce((sum, card) => sum + card.rolls.length, 0)
   log(`移行元: カード ${cards.length} 枚 / 出目 ${rolls} 件`)
 
+  const sentIds = new Set()
+  const send = (token, options) => {
+    cards.forEach((card) => sentIds.add(card.id))
+    return importCards(target, token, cards, options)
+  }
+
   await withToken(async (token) => {
-    await importCards(target, token, cards)
-    // 取り込み中に移行元で記録された分を取りこぼさないよう、移行元が変わらなくなるまで取り込み直す
-    for (let retry = 1; ; retry++) {
-      const latest = await fetchCards(source)
-      if (sameCards(cards, latest)) return
-      if (retry > 5) throw new Error('移行元の更新が続いているため、データ移行を中止しました')
-      log('取り込み中に移行元が更新されたため、最新のデータを取り込み直します')
-      cards = latest
-      await importCards(target, token, cards, { overwrite: true })
+    try {
+      await send(token)
+      // 取り込み中に移行元で記録された分を取りこぼさないよう、移行元が変わらなくなるまで取り込み直す
+      for (let retry = 1; ; retry++) {
+        const latest = await fetchCards(source)
+        if (sameCards(cards, latest)) break
+        if (retry > 5) throw new Error('移行元の更新が続いているため、データ移行を中止しました')
+        log('取り込み中に移行元が更新されたため、最新のデータを取り込み直します')
+        cards = latest
+        await send(token, { overwrite: true })
+      }
+      if (!sameCards(cards, await fetchCards(target))) {
+        throw new Error('移行後のデータが移行元と一致しません')
+      }
+    } catch (error) {
+      log(`データ移行に失敗したため、取り込んだカードを移行先から取り除きます: ${error.message}`)
+      await deleteCards(target, sentIds)
+      throw error
     }
   })
-
-  if (!sameCards(cards, await fetchCards(target))) {
-    throw new Error('移行後のデータが移行元と一致しません')
-  }
   log('移行元と移行先のデータが完全に一致することを確認しました')
   return cards.length
 }
