@@ -54,7 +54,7 @@ describe('index.vue', () => {
     expect(hrefs).toContain('/stats')
   })
 
-  it('作成ボタンでドラフトをクリアしてから作成ページへ遷移する', async () => {
+  it('作成ボタンで作成ページへ遷移する', async () => {
     vi.mocked(useFetch).mockReturnValue({ data: ref([]), status: ref('success') })
     const wrapper = mount(IndexPage, { global })
     await wrapper.find('.empty .btn-primary').trigger('click')

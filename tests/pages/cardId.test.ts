@@ -215,7 +215,7 @@ describe('card/[id].vue', () => {
     expect(wrapper.text()).toContain('アーカイブ済み')
   })
 
-  it('ビンゴ達成モーダルの「新しいカードを作成する」でドラフトをクリアし作成ページへ遷移する', async () => {
+  it('ビンゴ達成モーダルの「新しいカードを作成する」で作成ページへ遷移する', async () => {
     const card = makeCard()
     const achievedCard = makeCard({ bingoAchieved: true, archived: true })
     const recordRoll = vi.fn().mockResolvedValue({
