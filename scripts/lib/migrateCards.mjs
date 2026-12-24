@@ -47,7 +47,12 @@ export async function importCards(
 async function deleteCards(baseUrl, ids) {
   for (const id of ids) {
     const res = await fetch(`${baseUrl}/api/cards/${id}`, { method: 'DELETE' })
-    if (!res.ok) throw new Error(`カード ${id} を削除できませんでした（HTTP ${res.status}）`)
+    if (!res.ok) {
+      throw new Error(
+        `カード ${id} を移行先から削除できませんでした（HTTP ${res.status}）。` +
+          '再実行する前に、移行先のカードをすべて削除してください',
+      )
+    }
   }
 }
 
@@ -82,8 +87,11 @@ export async function migrateCards({ source, target, withToken, log = () => {} }
         if (sameCards(cards, latest)) break
         if (retry > 5) throw new Error('移行元の更新が続いているため、データ移行を中止しました')
         log('取り込み中に移行元が更新されたため、最新のデータを取り込み直します')
+        const latestIds = new Set(latest.map((card) => card.id))
+        const removedIds = cards.map((card) => card.id).filter((id) => !latestIds.has(id))
         cards = latest
         await send(token, { overwrite: true })
+        await deleteCards(target, removedIds)
       }
       if (!sameCards(cards, await fetchCards(target))) {
         throw new Error('移行後のデータが移行元と一致しません')

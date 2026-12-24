@@ -13,7 +13,7 @@
     "dev:worker": "nuxt build && wrangler dev --port 8888 --var ADMIN_TOKEN:local-dev",
     "preview": "npm run dev:worker",
     "postinstall": "nuxt prepare",
-    "cleanup": "rm -rf node_modules .output .data .nuxt .nitro .cache .wrangler dist",
+    "cleanup": "rm -rf node_modules .output .data .nuxt .nitro .cache .wrangler/deploy .wrangler/tmp dist",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",

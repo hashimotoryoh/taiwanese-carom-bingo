@@ -34,8 +34,8 @@ describe('migrateCards', () => {
     expect(target).toEqual(cards)
   })
 
-  /** 移行元が取得のたびに sources の次の状態へ進む環境を模す */
-  function stubChangingSource(sources: BingoCard[][]) {
+  /** 移行元が取得のたびに sources の次の状態へ進む環境を模す（null は取得エラー） */
+  function stubChangingSource(sources: (BingoCard[] | null)[]) {
     const target = new Map<string, BingoCard>()
     let reads = 0
     vi.stubGlobal(
@@ -52,7 +52,8 @@ describe('migrateCards', () => {
           return Response.json({ ok: true })
         }
         if (!url.startsWith(SOURCE)) return Response.json([...target.values()])
-        return Response.json(sources[Math.min(reads++, sources.length - 1)])
+        const state = sources[Math.min(reads++, sources.length - 1)]
+        return state ? Response.json(state) : new Response('', { status: 500 })
       }),
     )
     return target
@@ -66,6 +67,12 @@ describe('migrateCards', () => {
     expect([...target.values()]).toEqual(cards)
   })
 
+  it('取り込み中に移行元で削除されたカードは、移行先からも取り除く', async () => {
+    const target = stubChangingSource([cards, cards.slice(0, 1)])
+    expect(await migrateCards({ source: SOURCE, target: TARGET, withToken })).toBe(1)
+    expect([...target.values()]).toEqual(cards.slice(0, 1))
+  })
+
   it('移行元の更新が続く場合は中止する', async () => {
     const target = stubChangingSource(Array.from({ length: 20 }, (_, i) => revision(i)))
     await expect(migrateCards({ source: SOURCE, target: TARGET, withToken })).rejects.toThrow(
@@ -75,13 +82,13 @@ describe('migrateCards', () => {
   })
 
   it('失敗したら取り込んだカードを取り除き、再実行で最初からやり直せる', async () => {
-    // 1回目は取り込み中に移行元のカードが1枚削除され、照合が一致しなくなる
-    const target = stubChangingSource([cards, cards.slice(0, 1)])
+    // 1回目は取り込み後の再取得に失敗する
+    const target = stubChangingSource([cards, null, cards])
     const migrate = () => migrateCards({ source: SOURCE, target: TARGET, withToken })
-    await expect(migrate()).rejects.toThrow('一致しません')
+    await expect(migrate()).rejects.toThrow('HTTP 500')
     expect(target.size).toBe(0)
-    expect(await migrate()).toBe(1)
-    expect([...target.values()]).toEqual(cards.slice(0, 1))
+    expect(await migrate()).toBe(2)
+    expect([...target.values()]).toEqual(cards)
   })
 
   it('移行先にカードがあれば何も書き込まない', async () => {
