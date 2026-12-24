@@ -1,7 +1,7 @@
 import type { BingoCard } from '#shared/types/bingo'
 
 /**
- * カードをID・日時・履歴ごと一括で取り込む（データ移行とテストデータ投入用）。
+ * カードをID・日時・履歴ごと一括で取り込む（テストデータ投入用）。
  * シークレット ADMIN_TOKEN が設定されている間だけ有効で、本番では通常未設定（＝404）にしておく。
  */
 export default defineEventHandler(async (event) => {
