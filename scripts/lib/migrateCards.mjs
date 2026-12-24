@@ -24,12 +24,17 @@ export function sameCards(a, b) {
  * カードを一括で取り込む。
  * シークレットの反映には時間差があり、その間は404が返るため再試行する。
  */
-export async function importCards(baseUrl, token, cards, { attempts = 20, wait = 3_000 } = {}) {
+export async function importCards(
+  baseUrl,
+  token,
+  cards,
+  { overwrite = false, attempts = 20, wait = 3_000 } = {},
+) {
   for (let attempt = 1; ; attempt++) {
     const res = await fetch(`${baseUrl}/api/admin/import`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-      body: JSON.stringify({ cards }),
+      body: JSON.stringify({ cards, overwrite }),
     })
     if (res.ok) return
     if (res.status !== 404 || attempt >= attempts) {
@@ -50,11 +55,22 @@ export async function migrateCards({ source, target, withToken, log = () => {} }
     log('移行先に既にカードがあるため、データ移行をスキップします')
     return null
   }
-  const cards = await fetchCards(source)
+  let cards = await fetchCards(source)
   const rolls = cards.reduce((sum, card) => sum + card.rolls.length, 0)
   log(`移行元: カード ${cards.length} 枚 / 出目 ${rolls} 件`)
 
-  await withToken((token) => importCards(target, token, cards))
+  await withToken(async (token) => {
+    await importCards(target, token, cards)
+    // 取り込み中に移行元で記録された分を取りこぼさないよう、移行元が変わらなくなるまで取り込み直す
+    for (let retry = 1; ; retry++) {
+      const latest = await fetchCards(source)
+      if (sameCards(cards, latest)) return
+      if (retry > 5) throw new Error('移行元の更新が続いているため、データ移行を中止しました')
+      log('取り込み中に移行元が更新されたため、最新のデータを取り込み直します')
+      cards = latest
+      await importCards(target, token, cards, { overwrite: true })
+    }
+  })
 
   if (!sameCards(cards, await fetchCards(target))) {
     throw new Error('移行後のデータが移行元と一致しません')

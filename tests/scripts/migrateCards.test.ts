@@ -34,6 +34,41 @@ describe('migrateCards', () => {
     expect(target).toEqual(cards)
   })
 
+  /** 移行元が取得のたびに sources の次の状態へ進む環境を模す */
+  function stubChangingSource(sources: BingoCard[][]) {
+    const target = new Map<string, BingoCard>()
+    let reads = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          const body = JSON.parse(init.body as string)
+          if (!body.overwrite && target.size > 0) return new Response('', { status: 409 })
+          body.cards.forEach((card: BingoCard) => target.set(card.id, card))
+          return Response.json({})
+        }
+        if (!url.startsWith(SOURCE)) return Response.json([...target.values()])
+        return Response.json(sources[Math.min(reads++, sources.length - 1)])
+      }),
+    )
+    return target
+  }
+  const withToken = (task: (token: string) => Promise<void>) => task('token')
+  const revision = (n: number) => [makeCard({ updatedAt: n })]
+
+  it('取り込み中に移行元が更新されたら、最新のデータを取り込み直す', async () => {
+    const target = stubChangingSource([cards.slice(0, 1), cards])
+    expect(await migrateCards({ source: SOURCE, target: TARGET, withToken })).toBe(2)
+    expect([...target.values()]).toEqual(cards)
+  })
+
+  it('移行元の更新が続く場合は中止する', async () => {
+    stubChangingSource(Array.from({ length: 20 }, (_, i) => revision(i)))
+    await expect(migrateCards({ source: SOURCE, target: TARGET, withToken })).rejects.toThrow(
+      '更新が続いている',
+    )
+  })
+
   it('移行先にカードがあれば何も書き込まない', async () => {
     const withToken = stubServers([makeCard({ name: '移行後の記録' })])
     expect(await migrateCards({ source: SOURCE, target: TARGET, withToken })).toBeNull()

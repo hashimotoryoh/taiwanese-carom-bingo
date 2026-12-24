@@ -11,6 +11,7 @@ import {
   countCompletedLines,
   draftToNumbers,
   findCell,
+  isBingoCard,
   toSummary,
   validateDraft,
 } from '#shared/utils/bingo'
@@ -150,8 +151,11 @@ export class CardStore extends DurableObject {
    * 既定では既存カードを上書きせず、1枚でも重複があれば何も書き込まない。
    */
   importCards(cards: BingoCard[], overwrite = false): StoreResult<number> {
-    if (cards.some((card) => !UUID_RE.test(card.id))) {
-      return { ok: false, reason: 'invalid', errors: ['カードIDの形式が不正です。'] }
+    if (!cards.every((card) => isBingoCard(card) && UUID_RE.test(card.id))) {
+      return { ok: false, reason: 'invalid', errors: ['カードの形式が不正です。'] }
+    }
+    if (new Set(cards.map((card) => card.id)).size !== cards.length) {
+      return { ok: false, reason: 'invalid', errors: ['同じIDのカードが含まれています。'] }
     }
     if (!overwrite && cards.some((card) => this.read(card.id))) {
       return { ok: false, reason: 'already_exists' }

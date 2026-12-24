@@ -49,13 +49,20 @@ describe('POST /api/admin/import', () => {
     expect(store.getCard(CARD_ID)!.name).toBe('上書き後')
   })
 
-  it.each([[{}], [{ cards: [makeCard({ id: 'not-a-uuid' })] }]])(
-    '不正な内容なら400を返す',
-    async (body) => {
-      const err: HttpError = await handler(
-        makeEvent({}, body, { store: makeStore(), ...authorized }),
-      ).catch((e) => e)
-      expect(err.statusCode).toBe(400)
-    },
-  )
+  it.each([
+    ['cardsなし', {}],
+    ['不正なID', { cards: [makeCard({ id: 'not-a-uuid' })] }],
+    ['IDだけのカード', { cards: [{ id: CARD_ID }] }],
+    ['null', { cards: [null] }],
+    ['列の欠けたカード', { cards: [{ ...makeCard(), numbers: { B: [1, 2, 3, 4, 5] } }] }],
+    ['不正な出目', { cards: [makeCard({ rolls: [{ id: 'r1', value: 121, rolledAt: 1 }] })] }],
+    ['バッチ内のID重複', { cards: [makeCard(), makeCard({ name: '別名' })] }],
+  ])('不正な内容（%s）なら400を返し、1枚も書き込まない', async (_, body) => {
+    const store = makeStore()
+    const err: HttpError = await handler(makeEvent({}, body, { store, ...authorized })).catch(
+      (e) => e,
+    )
+    expect(err.statusCode).toBe(400)
+    expect(store.listCards()).toEqual([])
+  })
 })

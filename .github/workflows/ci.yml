@@ -158,6 +158,8 @@ jobs:
 
   verify:
     if: always()
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
     needs:
       - format-check
       - lint-check
@@ -173,6 +175,11 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && github.sha || env.BRANCH_NAME }}
+
+      - name: Record verified commit
+        id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -209,6 +216,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          # autofix の修正を含め、verify で検証したコミットをデプロイする
+          ref: ${{ needs.verify.outputs.sha }}
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -217,6 +227,11 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # test ジョブは autofix 前のコミットが対象のため、異なる場合はここでテストし直す
+      - name: Test autofixed commit
+        if: needs.verify.outputs.sha != github.sha
+        run: npm run test
 
       - name: Build and deploy to Cloudflare Workers
         run: npm run deploy
