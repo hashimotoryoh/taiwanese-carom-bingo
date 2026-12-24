@@ -104,7 +104,12 @@ npm run preview
 
 ## デプロイ
 
-`main` ブランチへの push をきっかけに、GitHub Actions（`.github/workflows/ci.yml`）がチェックとテストの成功後に自動で本番へデプロイする。
+GitHub でリリースを公開すると、GitHub Actions（`.github/workflows/deploy.yml`）がチェックとテストの成功後に自動で本番へデプロイする。`main` への push だけではデプロイされない。
+
+1. 変更を `main` へマージする
+2. [リリースの作成画面](https://github.com/hashimotoryoh/taiwanese-carom-bingo/releases/new)で、対象を `main`、タグを `x.y.z` 形式のバージョン（例: `1.2.0`）にして公開する
+
+バージョンの決め方は `AGENTS.md` の「リリース」を参照。下書きとプレリリースはデプロイされない。
 
 事前に、リポジトリの Settings → Secrets and variables → Actions へ次を登録しておく:
 
