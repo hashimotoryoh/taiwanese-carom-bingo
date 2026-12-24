@@ -11,10 +11,7 @@ const active = computed(() =>
   (summaries.value ?? []).filter((c) => !c.archived).sort((a, b) => b.createdAt - a.createdAt),
 )
 
-const draft = useDraftCard()
-
 function gotoCreate() {
-  draft.value = null
   navigateTo('/card/create')
 }
 </script>

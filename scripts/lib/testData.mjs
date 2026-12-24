@@ -248,7 +248,7 @@ const FIXTURES = [
 /**
  * 投入用のテストデータを組み立てる。
  * @param now 基準となる現在時刻（epoch ミリ秒）。出目の記録日時はここから遡って分散する
- * @returns 作成順のカード定義（draft はそのまま `POST /api/cards` のボディに使える）
+ * @returns 作成順のカード定義
  */
 export function buildTestCards(now = Date.now()) {
   return FIXTURES.map((fixture) => {
@@ -262,7 +262,7 @@ export function buildTestCards(now = Date.now()) {
       key: fixture.key,
       name: fixture.name,
       description: fixture.description,
-      draft: { name: fixture.name, columns },
+      numbers: columns,
       rolls: values.map((value, i) => ({ value, rolledAt: rolledAtList[i] })),
       // 解決前の出目プラン（テストから「どの出目がどの意図か」を検証するために公開する）
       plan: fixture.plan,

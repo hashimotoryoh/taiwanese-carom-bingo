@@ -306,7 +306,7 @@ a.btn {
   color: var(--stamp-dark);
 }
 
-/* ---------- create page grid ---------- */
+/* ---------- create page ---------- */
 .name-field {
   margin-bottom: 22px;
 }
@@ -362,82 +362,6 @@ a.btn {
   text-align: center;
   padding-bottom: 4px;
 }
-.range-hint {
-  display: block;
-  font-size: 0.58rem;
-  color: var(--ink-soft);
-  font-weight: 600;
-  margin-top: 2px;
-}
-
-.num-cell input {
-  width: 100%;
-  aspect-ratio: 1/1;
-  text-align: center;
-  font-family: 'JetBrains Mono', monospace;
-  font-weight: 700;
-  font-size: 1rem;
-  border-radius: 8px;
-  border: 2px solid var(--paper-dark);
-  background: #fffaf0;
-  color: var(--ink);
-  padding: 0;
-  appearance: textfield;
-  -moz-appearance: textfield;
-}
-.num-cell input::-webkit-outer-spin-button,
-.num-cell input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-.num-cell input::placeholder {
-  text-align: center;
-  font-size: 0.62rem;
-  font-weight: 600;
-  color: #b3a888;
-  letter-spacing: -0.02em;
-}
-.num-cell input:focus {
-  outline: none;
-  border-color: var(--stamp);
-}
-.num-cell.free {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  aspect-ratio: 1/1;
-  border-radius: 8px;
-  border: 2px dashed var(--gold-dark);
-  background: radial-gradient(circle at 35% 30%, #eccb6d, var(--gold) 70%);
-  color: var(--ink);
-  font-family: 'JetBrains Mono', monospace;
-  font-weight: 800;
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.4);
-}
-.num-cell.free .free-num {
-  font-size: 0.95rem;
-  line-height: 1;
-}
-.num-cell.free .free-tag {
-  font-size: 0.52rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  opacity: 0.85;
-}
-.num-cell.readonly {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  aspect-ratio: 1/1;
-  border-radius: 8px;
-  font-family: 'JetBrains Mono', monospace;
-  font-weight: 700;
-  background: #fffaf0;
-  border: 2px solid var(--paper-dark);
-  color: var(--ink);
-}
 .errors {
   background: #fbe4e0;
   border: 2px solid var(--stamp);
@@ -451,14 +375,6 @@ a.btn {
 .errors ul {
   margin: 6px 0 0;
   padding-left: 18px;
-}
-
-/* ---------- confirm page ---------- */
-.confirm-name {
-  font-size: 1.3rem;
-  font-weight: 900;
-  text-align: center;
-  margin-bottom: 18px;
 }
 
 /* ---------- bingo card detail ---------- */
@@ -1093,9 +1009,6 @@ a.btn {
   }
   .brand h1 {
     font-size: 1.05rem;
-  }
-  .num-cell input {
-    font-size: 0.85rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { BingoCard, ColumnKey, DraftCard, Roll } from '../../shared/types/bingo'
+import type { BingoCard, ColumnKey, Roll } from '../../shared/types/bingo'
 import {
   COLUMNS,
   FREE_ROW,
@@ -9,7 +9,6 @@ import {
   ROLL_EXPECTED_VALUE,
   ZOROME_PROBABILITY_PERCENT,
   aggregateRollStats,
-  blankDraft,
   buildPunched,
   buildPunchedAt,
   cellLabel,
@@ -19,7 +18,6 @@ import {
   countReachLines,
   crossCardRolls,
   dailyRollAverages,
-  draftToNumbers,
   emptyPunched,
   expectedZoromeCount,
   findCell,
@@ -27,12 +25,13 @@ import {
   isZorome,
   lineList,
   punchRatePercent,
+  randomNumbers,
   randomUnique,
   reachCells,
   rollHistory,
   signedRollValue,
   toSummary,
-  validateDraft,
+  validateCardName,
 } from '../../shared/utils/bingo'
 
 /** テスト用の固定ナンバーグリッド（列レンジに収まる重複なしの値） */
@@ -175,16 +174,6 @@ describe('buildPunchedAt', () => {
   })
 })
 
-describe('blankDraft', () => {
-  it('名前は空文字、センターマスのみ固定値、他はnull', () => {
-    const draft = blankDraft()
-    expect(draft.name).toBe('')
-    expect(draft.columns.N[FREE_ROW]).toBe(FREE_VALUE)
-    expect(draft.columns.B.every((v) => v === null)).toBe(true)
-    expect(draft.columns.N[0]).toBeNull()
-  })
-})
-
 describe('lineList', () => {
   it('横5・縦5・斜め2の合計12ライン返す', () => {
     expect(lineList()).toHaveLength(12)
@@ -276,74 +265,43 @@ describe('randomUnique', () => {
   })
 })
 
-describe('validateDraft', () => {
-  function validDraft(): DraftCard {
-    const draft = blankDraft()
-    draft.name = '新規太郎'
-    draft.columns.B = [1, 2, 3, 4, 5]
-    draft.columns.I = [25, 26, 27, 28, 29]
-    draft.columns.N = [49, 50, FREE_VALUE, 52, 53]
-    draft.columns.G = [73, 74, 75, 76, 77]
-    draft.columns.O = [97, 98, 99, 100, 103]
-    return draft
-  }
-
-  it('正しいドラフトはエラーなし', () => {
-    expect(validateDraft(validDraft(), [])).toEqual([])
+describe('validateCardName', () => {
+  it('未使用の名前はエラーなし', () => {
+    expect(validateCardName('新規太郎', ['別人'])).toEqual([])
   })
 
   it('名前未入力はエラー', () => {
-    const draft = validDraft()
-    draft.name = ''
-    expect(validateDraft(draft, [])).toContain('あなたのお名前を入力してください。')
+    expect(validateCardName('', [])).toEqual(['あなたのお名前を入力してください。'])
   })
 
   it('進行中カードと同名はエラー', () => {
-    const draft = validDraft()
-    expect(validateDraft(draft, ['新規太郎'])).toContain(
+    expect(validateCardName('新規太郎', ['新規太郎'])).toEqual([
       'その名前のビンゴカードは既に使用中です。別の名前を入力してください。',
-    )
-  })
-
-  it('未入力マスがあるとエラー', () => {
-    const draft = validDraft()
-    draft.columns.B[0] = null
-    const errs = validateDraft(draft, [])
-    expect(errs.some((e) => e.includes('B列に未入力のマスがあります'))).toBe(true)
-  })
-
-  it('O列にFREE_VALUEは指定不可', () => {
-    const draft = validDraft()
-    draft.columns.O[0] = FREE_VALUE
-    const errs = validateDraft(draft, [])
-    expect(errs.some((e) => e.includes('センターマス専用の数字'))).toBe(true)
-  })
-
-  it('列レンジ外の値はエラー', () => {
-    const draft = validDraft()
-    draft.columns.B[0] = 99
-    const errs = validateDraft(draft, [])
-    expect(errs.some((e) => e.includes('1 ~ 24 の範囲'))).toBe(true)
-  })
-
-  it('マス間の重複はエラー', () => {
-    const draft = validDraft()
-    draft.columns.B[1] = draft.columns.B[0]
-    const errs = validateDraft(draft, [])
-    expect(errs.some((e) => e.includes('同じ数字を複数のマスに指定することはできません'))).toBe(
-      true,
-    )
+    ])
   })
 })
 
-describe('draftToNumbers', () => {
-  it('未入力(null)は0として扱い、センターマスは固定値で上書きする', () => {
-    const draft = blankDraft()
-    draft.columns.B[0] = 10
-    const numbers = draftToNumbers(draft)
-    expect(numbers.B[0]).toBe(10)
-    expect(numbers.B[1]).toBe(0)
-    expect(numbers.N[FREE_ROW]).toBe(FREE_VALUE)
+describe('randomNumbers', () => {
+  it('列レンジ内で重複せず、センターマスだけが固定値になる', () => {
+    // 乱数に依存するため、O列に固定値が混ざる不具合などを見逃さないよう繰り返し確かめる
+    for (let i = 0; i < 200; i++) {
+      const numbers = randomNumbers()
+      expect(numbers.N[FREE_ROW]).toBe(FREE_VALUE)
+      for (const col of COLUMNS) {
+        expect(numbers[col.key]).toHaveLength(GRID_SIZE)
+        numbers[col.key].forEach((v, row) => {
+          if (col.key === 'N' && row === FREE_ROW) return
+          expect(v).toBeGreaterThanOrEqual(col.min)
+          expect(v).toBeLessThanOrEqual(col.max)
+        })
+      }
+      expect(new Set(Object.values(numbers).flat()).size).toBe(GRID_SIZE * GRID_SIZE)
+    }
+  })
+
+  it('呼び出すたびに異なる配置になる', () => {
+    const layouts = Array.from({ length: 10 }, () => JSON.stringify(randomNumbers()))
+    expect(new Set(layouts).size).toBe(layouts.length)
   })
 })
 

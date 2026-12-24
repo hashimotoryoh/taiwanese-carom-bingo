@@ -1,19 +1,13 @@
 import { DurableObject } from 'cloudflare:workers'
-import type {
-  BingoCard,
-  BingoCardSummary,
-  ColumnKey,
-  DraftCard,
-  RollResult,
-} from '#shared/types/bingo'
+import type { BingoCard, BingoCardSummary, ColumnKey, RollResult } from '#shared/types/bingo'
 import {
   buildPunched,
   countCompletedLines,
-  draftToNumbers,
   findCell,
   isBingoCard,
+  randomNumbers,
   toSummary,
-  validateDraft,
+  validateCardName,
 } from '#shared/utils/bingo'
 
 /**
@@ -59,20 +53,21 @@ export class CardStore extends DurableObject {
     return this.read(id)
   }
 
-  createCard(draft: DraftCard): StoreResult<BingoCard> {
+  /** カードを作成する。番号は利用者に選ばせず、必ずここでランダムに決める */
+  createCard(name: string): StoreResult<BingoCard> {
     const activeNames = this.listCards()
       .filter((c) => !c.archived)
       .map((c) => c.name)
-    const errors = validateDraft(draft, activeNames)
+    const errors = validateCardName(name, activeNames)
     if (errors.length > 0) return { ok: false, reason: 'invalid', errors }
 
     const now = Date.now()
     const card: BingoCard = {
       id: crypto.randomUUID(),
-      name: draft.name,
+      name,
       createdAt: now,
       updatedAt: now,
-      numbers: draftToNumbers(draft),
+      numbers: randomNumbers(),
       rolls: [],
       archived: false,
       bingoAchieved: false,

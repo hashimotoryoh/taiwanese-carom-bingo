@@ -59,7 +59,9 @@ export async function seedTestCards({ api, log = () => {}, now = Date.now() }) {
   log('テストデータを投入しています...')
   const cards = buildTestCards(now)
   for (const spec of cards) {
-    const created = await api.createCard(spec.draft)
+    const created = await api.createCard(spec.name)
+    // 番号はサーバーがランダムに決めるため、出目を記録する前に定義どおりの番号へ差し替える
+    await api.overwriteCard({ ...created, numbers: spec.numbers })
     for (const roll of spec.rolls) {
       await api.recordRoll(created.id, roll.value)
     }

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useBingoApi } from '../../app/composables/useBingoApi'
-import type { DraftCard } from '../../shared/types/bingo'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -32,11 +31,10 @@ describe('useBingoApi', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/records')
   })
 
-  it('createCard は POST /api/cards にドラフトを送る', async () => {
+  it('createCard は POST /api/cards に名前だけを送る', async () => {
     const fetchMock = stubFetch({ id: 'new' })
-    const draft: DraftCard = { name: '太郎', columns: { B: [], I: [], N: [], G: [], O: [] } }
-    await useBingoApi().createCard(draft)
-    expect(fetchMock).toHaveBeenCalledWith('/api/cards', { method: 'POST', body: draft })
+    await useBingoApi().createCard('太郎')
+    expect(fetchMock).toHaveBeenCalledWith('/api/cards', { method: 'POST', body: { name: '太郎' } })
   })
 
   it('recordRoll は POST /api/cards/:id/rolls に出目を送る', async () => {

@@ -11,7 +11,7 @@ import {
   countReachLines,
   isValidRoll,
   isZorome,
-  validateDraft,
+  validateCardName,
 } from '../../shared/utils/bingo'
 // @ts-expect-error スクリプトは型定義のない .mjs のため
 import { TEST_CARD_NAME_PREFIX, buildTestCards } from '../../scripts/lib/testData.mjs'
@@ -22,7 +22,7 @@ interface TestCardSpec {
   key: string
   name: string
   description: string
-  draft: { name: string; columns: Record<ColumnKey, number[]> }
+  numbers: Record<ColumnKey, number[]>
   rolls: { value: number; rolledAt: number }[]
   plan: (string | number)[]
   createdAt: number
@@ -43,7 +43,7 @@ function byKey(key: string): TestCardSpec {
 /** 指定した件数の出目まで記録したときのカード状態を導出する */
 function stateAfter(spec: TestCardSpec, count = spec.rolls.length) {
   const card: BingoCard = makeCard({
-    numbers: spec.draft.columns,
+    numbers: spec.numbers,
     rolls: spec.rolls
       .slice(0, count)
       .map(({ value, rolledAt }, i) => makeRoll(value, rolledAt, `roll-${i}`)),
@@ -65,14 +65,13 @@ describe('buildTestCards', () => {
     expect(cards.length).toBeGreaterThan(0)
     for (const spec of cards) {
       expect(spec.name.startsWith(TEST_CARD_NAME_PREFIX)).toBe(true)
-      expect(spec.draft.name).toBe(spec.name)
     }
   })
 
   it('各列の番号がshared側の列レンジに収まり、センターマスが固定値になっている', () => {
     for (const spec of cards) {
       for (const col of COLUMNS) {
-        const values = spec.draft.columns[col.key]
+        const values = spec.numbers[col.key]
         expect(values).toHaveLength(GRID_SIZE)
         values.forEach((value, row) => {
           if (col.key === 'N' && row === FREE_ROW) {
@@ -90,7 +89,7 @@ describe('buildTestCards', () => {
 
   it('カード内に重複した番号がない', () => {
     for (const spec of cards) {
-      const values = COLUMNS.flatMap((col) => spec.draft.columns[col.key])
+      const values = COLUMNS.flatMap((col) => spec.numbers[col.key])
       expect(new Set(values).size).toBe(values.length)
     }
   })
@@ -98,7 +97,7 @@ describe('buildTestCards', () => {
   it('作成順にAPIへ投入してもバリデーションと名前の重複チェックを通る', () => {
     const activeNames: string[] = []
     for (const spec of cards) {
-      expect(validateDraft(spec.draft, activeNames)).toEqual([])
+      expect(validateCardName(spec.name, activeNames)).toEqual([])
       // ビンゴ成立か手動アーカイブでアーカイブされたカードは進行中の名前に含めない
       const archived = spec.archive || stateAfter(spec).lines >= 1
       if (!archived) activeNames.push(spec.name)
@@ -129,7 +128,7 @@ describe('buildTestCards', () => {
 
   it('ゾロ目・空振り・重複記録・出目100を含み、統計と履歴表示の確認に使える', () => {
     const inProgress = byKey('inProgress')
-    const cardValues = new Set(COLUMNS.flatMap((col) => inProgress.draft.columns[col.key]))
+    const cardValues = new Set(COLUMNS.flatMap((col) => inProgress.numbers[col.key]))
     const values = inProgress.rolls.map((r) => r.value)
     expect(values.some((v) => isZorome(v))).toBe(true)
     // 空振り（カード外の出目）
@@ -143,7 +142,7 @@ describe('buildTestCards', () => {
 
   it('空振り指定の出目はカード外かつゾロ目・出目100と重ならない', () => {
     for (const spec of cards) {
-      const cardValues = new Set(COLUMNS.flatMap((col) => spec.draft.columns[col.key]))
+      const cardValues = new Set(COLUMNS.flatMap((col) => spec.numbers[col.key]))
       spec.plan.forEach((entry, i) => {
         if (entry !== 'miss') return
         const { value } = spec.rolls[i]!
@@ -157,7 +156,7 @@ describe('buildTestCards', () => {
   it('出目100はどのカードにも配置されておらず、空振りとして記録される', () => {
     for (const spec of cards) {
       if (!spec.rolls.some((r) => r.value === 100)) continue
-      const cardValues = new Set(COLUMNS.flatMap((col) => spec.draft.columns[col.key]))
+      const cardValues = new Set(COLUMNS.flatMap((col) => spec.numbers[col.key]))
       expect(cardValues.has(100)).toBe(false)
     }
   })

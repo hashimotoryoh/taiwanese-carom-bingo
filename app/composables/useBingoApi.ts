@@ -1,4 +1,4 @@
-import type { BingoCard, BingoCardSummary, DraftCard, RollResult } from '#shared/types/bingo'
+import type { BingoCard, BingoCardSummary, RollResult } from '#shared/types/bingo'
 
 /** サーバーAPI呼び出しの薄いラッパー */
 export function useBingoApi() {
@@ -6,8 +6,8 @@ export function useBingoApi() {
     fetchSummaries: () => $fetch<BingoCardSummary[]>('/api/cards'),
     fetchCard: (id: string) => $fetch<BingoCard>(`/api/cards/${id}`),
     fetchAllCards: () => $fetch<BingoCard[]>('/api/records'),
-    createCard: (draft: DraftCard) =>
-      $fetch<BingoCard>('/api/cards', { method: 'POST', body: draft }),
+    createCard: (name: string) =>
+      $fetch<BingoCard>('/api/cards', { method: 'POST', body: { name } }),
     recordRoll: (id: string, value: number) =>
       $fetch<RollResult>(`/api/cards/${id}/rolls`, { method: 'POST', body: { value } }),
     deleteRoll: (id: string, rollId: string) =>

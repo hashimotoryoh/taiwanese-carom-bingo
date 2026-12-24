@@ -2,92 +2,71 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import CreatePage from '../../app/pages/card/create.vue'
-import ConfirmDialog from '../../app/components/ConfirmDialog.vue'
-import ModalOverlay from '../../app/components/ModalOverlay.vue'
-import NumberInputGrid from '../../app/components/NumberInputGrid.vue'
-import { NuxtLinkStub } from '../setup/NuxtLinkStub'
 import { navigateTo, useFetch } from '../setup/nuxtStubs'
-import { useDraftCard } from '../../app/composables/useDraftCard'
+import { useBingoApi } from '../../app/composables/useBingoApi'
 import { resetTestState } from '../setup/nitroGlobals'
 import { useBreadcrumbsState } from '../../app/composables/useBreadcrumbs'
-import { makeSummary } from '../setup/fixtures'
-import { COLUMNS, FREE_ROW, GRID_SIZE } from '../../shared/utils/bingo'
+import { makeCard, makeSummary } from '../setup/fixtures'
 
-const global = {
-  components: { ConfirmDialog, ModalOverlay, NumberInputGrid, NuxtLink: NuxtLinkStub },
+vi.mock('../../app/composables/useBingoApi', () => ({ useBingoApi: vi.fn() }))
+
+const createCard = vi.fn()
+
+/** 名前を入力して「作成する」を押す */
+async function submit(name: string) {
+  const wrapper = mount(CreatePage)
+  await wrapper.find('#card-name-input').setValue(name)
+  await wrapper.find('form').trigger('submit')
+  return wrapper
 }
 
 beforeEach(() => {
   resetTestState()
+  createCard.mockReset()
+  vi.mocked(useBingoApi).mockReturnValue({ createCard } as unknown as ReturnType<
+    typeof useBingoApi
+  >)
   vi.mocked(useFetch).mockReturnValue({ data: ref([]), status: ref('success') })
 })
 
 describe('card/create.vue', () => {
-  it('未入力のドラフトを新規に用意する', () => {
-    const wrapper = mount(CreatePage, { global })
-    const draft = useDraftCard()
-    expect(draft.value).not.toBeNull()
-    expect(draft.value!.columns.B).toEqual([null, null, null, null, null])
-    expect(wrapper.find('#card-name-input').exists()).toBe(true)
+  it('入力欄は名前だけで、番号の入力欄はない', () => {
+    const wrapper = mount(CreatePage)
+    expect(wrapper.findAll('input').map((i) => i.attributes('id'))).toEqual(['card-name-input'])
   })
 
-  it('NumberInputGridのupdateイベントでマス目を更新する', async () => {
-    const wrapper = mount(CreatePage, { global })
-    await wrapper.findComponent(NumberInputGrid).vm.$emit('update', 'B', 0, 7)
-    expect(useDraftCard().value!.columns.B[0]).toBe(7)
+  it('名前を送って作成し、作成されたカードの詳細ページへ遷移する', async () => {
+    createCard.mockResolvedValue(makeCard({ id: 'new-card' }))
+    await submit('太郎')
+    await vi.waitFor(() => expect(navigateTo).toHaveBeenCalledWith('/card/new-card'))
+    expect(createCard).toHaveBeenCalledWith('太郎')
   })
 
-  it('ランダムに埋めるを押すと空きマスが全て埋まり重複しない', async () => {
-    const wrapper = mount(CreatePage, { global })
-    const randomBtn = wrapper.findAll('button').find((b) => b.text() === 'ランダムに埋める')!
-    await randomBtn.trigger('click')
-
-    const columns = useDraftCard().value!.columns
-    const allValues: number[] = []
-    for (const col of COLUMNS) {
-      for (let r = 0; r < GRID_SIZE; r++) {
-        if (col.key === 'N' && r === FREE_ROW) continue
-        const v = columns[col.key][r]
-        expect(v).not.toBeNull()
-        expect(v).toBeGreaterThanOrEqual(col.min)
-        expect(v).toBeLessThanOrEqual(col.max)
-        allValues.push(v as number)
-      }
-    }
-    expect(new Set(allValues).size).toBe(allValues.length)
+  it('作成中はボタンを無効にし、二重に作成しない', async () => {
+    createCard.mockReturnValue(new Promise(() => {}))
+    const wrapper = await submit('太郎')
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.find('.btn-primary').attributes('disabled')).toBeDefined()
+    expect(createCard).toHaveBeenCalledTimes(1)
   })
 
-  it('全てクリアするボタンは確認ダイアログを経てドラフトを空にする', async () => {
-    const wrapper = mount(CreatePage, { global })
-    useDraftCard().value!.columns.B[0] = 10
-    const buttons = wrapper.findAll('button')
-    await buttons.find((b) => b.text() === '番号を全てクリアする')!.trigger('click')
-    expect(wrapper.findComponent(ConfirmDialog).exists()).toBe(true)
-    await wrapper.find('.confirm-ok').trigger('click')
-    expect(useDraftCard().value!.columns.B[0]).toBeNull()
-  })
-
-  it('未入力のまま確認へ進むとエラーを表示し遷移しない', async () => {
-    const wrapper = mount(CreatePage, { global })
-    const buttons = wrapper.findAll('button')
-    await buttons.find((b) => b.text() === '確認へ進む')!.trigger('click')
-    expect(wrapper.find('.errors').exists()).toBe(true)
+  it('作成が失敗すればサーバーのエラーメッセージを表示し、再度作成できる', async () => {
+    createCard.mockRejectedValue({ data: { data: { errors: ['名前が重複しています。'] } } })
+    const wrapper = await submit('太郎')
+    await vi.waitFor(() => expect(wrapper.find('.errors').exists()).toBe(true))
+    expect(wrapper.text()).toContain('名前が重複しています。')
+    expect(wrapper.find('.btn-primary').attributes('disabled')).toBeUndefined()
     expect(navigateTo).not.toHaveBeenCalled()
   })
 
-  it('入力済みで確認へ進むと確認ページへ遷移する', async () => {
-    const wrapper = mount(CreatePage, { global })
-    const draft = useDraftCard().value!
-    draft.name = '太郎'
-    for (const col of COLUMNS) {
-      for (let r = 0; r < GRID_SIZE; r++) {
-        if (col.key === 'N' && r === FREE_ROW) continue
-        draft.columns[col.key][r] = col.max - r
-      }
-    }
-    const buttons = wrapper.findAll('button')
-    await buttons.find((b) => b.text() === '確認へ進む')!.trigger('click')
-    expect(navigateTo).toHaveBeenCalledWith('/card/confirm')
+  it('作成が失敗しエラー詳細が無ければ汎用メッセージを表示する', async () => {
+    createCard.mockRejectedValue(new Error('network error'))
+    const wrapper = await submit('太郎')
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain(
+        'ビンゴカードの作成に失敗しました。もう一度お試しください。',
+      ),
+    )
   })
 
   it('アーカイブ済みの名前を候補として表示する', () => {
@@ -95,13 +74,13 @@ describe('card/create.vue', () => {
       data: ref([makeSummary({ name: '花子', archived: true })]),
       status: ref('success'),
     })
-    const wrapper = mount(CreatePage, { global })
+    const wrapper = mount(CreatePage)
     expect(wrapper.text()).toContain('アーカイブ済みの名前からも選べます')
     expect(wrapper.find('#archived-names option').attributes('value')).toBe('花子')
   })
 
   it('パンくずリストにビンゴカード作成を登録する', () => {
-    mount(CreatePage, { global })
+    mount(CreatePage)
     expect(useBreadcrumbsState().value).toEqual([
       { label: 'ビンゴカード一覧', to: '/' },
       { label: 'ビンゴカード作成' },
