@@ -26,7 +26,7 @@
 
 ## プロジェクト概要
 
-台湾式ビリヤード（カイルン）のスコアをビンゴ形式で記録する Web アプリ（「カイルンBINGO」）。Nuxt v4 + Vue 3 + TypeScript 製の SPA で、データは Netlify Functions 上の API を経由して Netlify DB（マネージド Postgres）に永続化する。ビンゴカードは全ユーザー共有の公開データであり、認証は存在しない。
+台湾式ビリヤード（カイルン）のスコアをビンゴ形式で記録する Web アプリ（「カイルンBINGO」）。Nuxt v4 + Vue 3 + TypeScript 製の SPA で、Cloudflare Workers 上で動作し、データは API を経由して Durable Object に永続化する。ビンゴカードは全ユーザー共有の公開データであり、認証は存在しない。
 
 ## セットアップ・開発コマンド
 
@@ -36,43 +36,35 @@
 npm install
 ```
 
-初回のみ Netlify CLI でログインし、サイトと紐付ける:
+開発サーバー起動（`http://localhost:8888`）。本番ビルドを Workers ランタイムで動かす。Cloudflare へのログインは不要:
 
 ```bash
-npx netlify login
-npx netlify link
+npm run dev:worker
 ```
 
-開発サーバー起動（`http://localhost:8888`）。`netlify dev` がローカル Postgres の起動・接続・マイグレーション適用まで自動で行う:
+画面を HMR 付きで開発する場合は、上記を起動したまま別ターミナルで `npm run dev`（`http://localhost:3000`）を実行する。
+
+**重要**: `nuxt dev` では Durable Object を動かせないため、`npm run dev` は `/api` を `http://localhost:8888` へ中継するだけである。単体では API が動作しない。`server/`・`shared/` の変更を API に反映するには `npm run dev:worker` を再起動すること。
+
+ローカルのデータは `.wrangler/state` に保存される。初期化は `npm run dev:worker` を停止してから行う:
 
 ```bash
-npm run dev:netlify
+npm run db:reset
 ```
 
-**重要**: `npm run dev` / `npm run dev:host`（`nuxt dev` 単体）では DB 接続が解決されず、カード関連 API が動作しない。DB を伴う開発は必ず `npm run dev:netlify` を使うこと。
-
-ローカル DB の補助コマンド:
-
-```bash
-npm run db:status          # = netlify database status
-npm run db:migrate         # = netlify database migrations apply
-npx netlify database connect
-npx netlify database reset
-```
-
-開発環境へのテストデータ投入（`npm run dev:netlify` の起動中に実行する。詳細は `README.md`）:
+開発環境へのテストデータ投入（`npm run dev:worker` の起動中に実行する。詳細は `README.md`）:
 
 ```bash
 npm run db:seed         # テストデータを投入する（投入前に開発環境のカードをすべて削除する）
 npm run db:clean        # 開発環境のカードをすべて削除する
 ```
 
-カードの作成は開発サーバーの API 経由で行い、バリデーションやビンゴ自動判定をアプリ本体と同じ経路に通す。ただし出目の記録日時（`rolledAt`）だけは API で指定できないため、投入後に日時のみローカル DB へ直接書き戻して複数日に分散させている（`scripts/lib/cardDb.mjs`）。カード名は `【テストデータ】` 始まり。**削除は接続先のカードをすべて消す**ため、接続先が `localhost` / `127.0.0.1` 以外の場合はエラーで中断する。投入するカードの定義は `scripts/lib/testData.mjs`。
+カードの作成は開発サーバーの API 経由で行い、バリデーションやビンゴ自動判定をアプリ本体と同じ経路に通す。ただし出目の記録日時（`rolledAt`）だけは通常の API で指定できないため、投入後に一括取り込み API（`/api/admin/import`）で日時のみ書き換えて複数日に分散させている。カード名は `【テストデータ】` 始まり。**削除は接続先のカードをすべて消す**ため、接続先が `localhost` / `127.0.0.1` 以外の場合はエラーで中断する。投入するカードの定義は `scripts/lib/testData.mjs`。
 
 本番ビルド・プレビュー:
 
 ```bash
-npm run build       # デプロイもこれを使う（`generate` は使わない。API を Netlify Functions として含めるため）
+npm run build       # デプロイもこれを使う（`generate` は使わない。API を含めるため）
 npm run preview
 ```
 
@@ -108,20 +100,29 @@ Node バージョンは `.node-version`（24.24.0）に従うこと。
 
 - `app/` — Nuxt のクライアント側（SPA、`ssr: false`）。`pages/`、`components/`、`composables/`。
 - `server/api/` — Nitro のサーバー API。ファイルベースルーティング（例: `server/api/cards/[id]/rolls.post.ts` → `POST /api/cards/:id/rolls`）。
-- `server/utils/cardStore.ts` — DB アクセスを一元化する層。**カードの読み書きは必ずここを経由する。** DB 行（`snake_case` / BIGINT が文字列で返る）とアプリ内の型（`camelCase` / number）の変換もここに集約している。
+- `server/durable/CardStore.ts` — 全カードを保持する Durable Object。**カードの読み書きと、読み込んで書き戻す処理はすべてこのクラスのメソッドに置く。**
+- `server/utils/cardStore.ts` — API から上記へアクセスする窓口（`useCardStore(event)`）と、結果を HTTP エラーへ変換する `unwrapStoreResult()`。
+- `server/worker.ts` — 本番ビルドの Worker エントリ。Nitro 標準のハンドラーに加えて `CardStore` を export する。
 - `shared/` — クライアント・サーバー共通のドメインロジック（`types/bingo.ts` の型定義、`utils/bingo.ts` のビンゴ判定ロジック、`utils/date.ts` の日付整形）。Nuxt の自動インポートで `#shared/...` として参照され、`vitest.config.ts` でも同じエイリアスを解決している。
-- `netlify/database/migrations/` — DB スキーマを SQL ファイルで管理。ファイル名の日時プレフィックス順に、デプロイ時（初回はプロビジョニングも）自動適用される。
+- `wrangler.jsonc` — Worker の設定。`main` と `assets` はビルド時に Nitro が補う。`migrations` は Durable Object のクラスの追加・改名・削除の履歴であり、適用済みの項目は書き換えずに追記する。
+- `nuxt.config.ts` の `routeRules` — 全レスポンスのセキュリティヘッダ。`public/_headers` は Worker が返す HTML や API に効かないため使わない。
 
 ### データモデルとビンゴ判定の設計
 
 - `BingoCard`（`shared/types/bingo.ts`）が正規の永続化単位。列は `B`(1-24) `I`(25-48) `N`(49-72) `G`(73-96) `O`(97-120) の `ColumnDef`（`shared/utils/bingo.ts` の `COLUMNS`）で定義され、5x5 グリッドの `N` 列中央（`FREE_ROW=2`）は固定値 `FREE_VALUE=101` を持つフリーマス。
-- **パンチ状態（マスが開いているか）は保存されず、`rolls`（出目履歴）から都度導出される。** `buildPunched()` / `buildPunchedAt()`（`shared/utils/bingo.ts`）がその導出ロジック。DB マイグレーション履歴（`20260724100000_drop_punch_columns.sql`）にあるとおり、当初は `punched` / `punched_at` 列を保持していたが、`rolls` を単一の真実源とする設計に移行済み。新しい派生値が必要になっても、`rolls` に書き戻すのではなくこの導出関数群に追加すること。
-- ビンゴ達成判定は `POST /api/cards/:id/rolls`（`server/api/cards/[id]/rolls.post.ts`）で行う。1 ラインでも完成した瞬間にカードを自動的に `archived: true` / `bingoAchieved: true` にし、以降そのカードへの変更（出目記録・削除）は 409 で拒否する。
+- **パンチ状態（マスが開いているか）は保存されず、`rolls`（出目履歴）から都度導出される。** `buildPunched()` / `buildPunchedAt()`（`shared/utils/bingo.ts`）がその導出ロジック。`rolls` を単一の真実源とする設計である。新しい派生値が必要になっても、`rolls` に書き戻すのではなくこの導出関数群に追加すること。
+- ビンゴ達成判定は `POST /api/cards/:id/rolls`（`CardStore.addRoll()`）で行う。1 ラインでも完成した瞬間にカードを自動的に `archived: true` / `bingoAchieved: true` にし、以降そのカードへの変更（出目記録・削除）は 409 で拒否する。
 - ゾロ目（`isZorome`、2 桁以上の全桁同一数字）は統計上「マイナス値」として平均出目に効かせる特別ルールがある（`computeRollStatsFromRolls`）。
 
 ### 同時実行制御
 
-- Netlify DB へのアクセスはリクエストごとに独立しており、read-modify-write（出目記録・削除・アーカイブなど）の間に競合が起きうる。`server/utils/cardStore.ts` の `withCardLock(id, task)` がカード ID 単位の簡易ミューテックスとして直列化し、lost update を防いでいる。カードの状態を読み込んで書き戻す新しい API を追加する際は、必ず `withCardLock` で囲むこと。
+- 全カードを1つの Durable Object（名前 `cards`）に置いており、メソッドは1つずつ実行される。**`CardStore` のメソッド内ではストレージの同期 API（`ctx.storage.kv`）だけを使い、`await` しないこと。** 読み込みから保存までの間に他のリクエストが割り込まなくなり、排他制御なしで lost update を防げる。
+- API ハンドラー側で「読み込み → 変更 → 保存」を複数回の呼び出しに分けると競合が起きる。カードの状態を変更する新しい API は、`CardStore` に1つのメソッドとして追加すること。
+- RPC 越しでは例外の型が失われるため、想定内の失敗は例外ではなく `StoreResult` で返す。
+
+### 一括取り込み API
+
+- `POST /api/admin/import` はカードを ID・日時ごと書き込む。シークレット `ADMIN_TOKEN` が設定されている間だけ有効で、本番では未設定（404）にしておく。ローカルでは `npm run dev:worker` が固定値を渡す。
 
 ### フロントエンド
 
@@ -132,14 +133,15 @@ Node バージョンは `.node-version`（24.24.0）に従うこと。
 
 ### テスト
 
-- Vitest（`environment: 'node'`）。`server/api` と `shared/utils` は Nuxt/Nitro の自動インポート（`defineEventHandler` や `#shared/...` など）を前提に、明示的な import 文なしで識別子を参照している。テストではその自動インポートが存在しないため、`tests/setup/nitroGlobals.ts` が `globalThis` に `defineEventHandler` / `getRouterParam` / `readBody` / `createError` / `useState` のスタブと、`shared/utils`・`server/utils/cardStore` の実装を登録している。
-- `@netlify/database` は `tests/setup/nitroGlobals.ts` でグローバルにモックされる。各テストは `vi.spyOn(globalThis, 'loadCard')` のように `globalThis` 経由でモック・スパイする（通常の `import` した関数への `vi.spyOn` ではない点に注意）。
-- `tests/setup/testEvent.ts` の `makeEvent(params, body)` で、H3 イベント相当の最小オブジェクトを組み立ててハンドラーに渡す。
+- Vitest（`environment: 'node'`）。`server/api` と `shared/utils` は Nuxt/Nitro の自動インポート（`defineEventHandler` や `#shared/...` など）を前提に、明示的な import 文なしで識別子を参照している。テストではその自動インポートが存在しないため、`tests/setup/nitroGlobals.ts` が `globalThis` に `defineEventHandler` / `getRouterParam` / `getHeader` / `readBody` / `createError` / `useState` のスタブと、`shared/utils`・`server/utils/cardStore` の実装を登録している。
+- `cloudflare:workers` は `vitest.config.ts` のエイリアスでスタブに差し替えている。API のテストは、`tests/setup/cardStore.ts` の `makeStore()` が作る「ストレージだけインメモリにした本物の `CardStore`」に対して行う。
+- `tests/setup/testEvent.ts` の `makeEvent(params, body, { store })` で、H3 イベント相当の最小オブジェクトを組み立ててハンドラーに渡す。
 
 ### CI（`.github/workflows/ci.yml`）
 
-- `push`（`develop`）と PR で `format-check` / `lint-check` / `test` を並列実行する。
+- `push`（`main`）と PR で `format-check` / `lint-check` / `test` を並列実行する。
 - 同一リポジトリのブランチ（フォーク PR は対象外）で `format-check` か `lint-check` が失敗すると、`autofix` ジョブが `npm run format` / `npm run lint:fix` を実行し、差分があれば `github-actions[bot]` としてそのブランチへ直接コミット・push する。その後 `verify` ジョブが再度チェックする。`test` の失敗は自動修正されない。
+- `main` への push では、`test` と `verify` の成功後に `deploy` ジョブが Cloudflare Workers の本番環境へデプロイする。
 
 ### コードスタイル
 

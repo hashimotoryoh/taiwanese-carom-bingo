@@ -2,22 +2,20 @@
 
 カイルンビンゴゲームのWebアプリケーション。
 
-[![Netlify Status](https://api.netlify.com/api/v1/badges/af4639f5-9b20-4fe6-aeaf-2da7252054f8/deploy-status)](https://app.netlify.com/projects/taiwanese-carom-bingo/deploys)
-
 ## 技術スタック
 
 - [Nuxt v4](https://nuxt.com/)
 - [Vue 3](https://vuejs.org/)
 - TypeScript
+- [Cloudflare Workers](https://developers.cloudflare.com/workers/) / [Durable Objects](https://developers.cloudflare.com/durable-objects/)
 
 ## アーキテクチャ
 
 - フロントエンドは SPA（`ssr: false`）
 - ビンゴカードは全ユーザー共有の公開データ。サーバーAPI（`server/api/cards/*`）経由で読み書きする
-- 保存先は Netlify Database（マネージド Postgres）。データアクセスは `server/utils/cardStore.ts` に集約している
-- DB スキーマは `netlify/database/migrations/` の SQL ファイルで管理し、デプロイ時に自動適用される（初回デプロイで DB も自動プロビジョニングされる）
+- 保存先は Cloudflare の Durable Object（`server/durable/CardStore.ts`）。全カードを1つのオブジェクトに JSON のまま保存するため、DB やテーブル定義は無い
 - ビンゴ判定などクライアント・サーバー共通のロジックは `shared/` に置く
-- Netlify へは `npm run build` でデプロイする（API を Netlify Functions として含めるため、`generate` による静的書き出しは使わない）
+- Cloudflare Workers へは `npm run build` の成果物をデプロイする（API を含めるため、`generate` による静的書き出しは使わない）
 
 ## セットアップ
 
@@ -29,30 +27,21 @@ npm install
 
 ## 開発サーバー
 
-初回のみ Netlify CLI でログインし、Netlify 上のサイトと紐付ける:
+APIと画面の両方を、本番と同じ Workers ランタイムで起動する（`http://localhost:8888`）。Cloudflare へのログインは不要で、データはローカル（`.wrangler/state`）に保存される:
 
 ```bash
-npm run netlify:login
-npm run netlify:link
+npm run dev:worker
 ```
 
-開発サーバーを起動する（`http://localhost:8888`）。`netlify dev` がローカル Postgres を自動起動・接続し、マイグレーションも適用する:
+画面の変更を即時反映（HMR）しながら開発する場合は、上記を起動したまま別のターミナルで次を実行する（`http://localhost:3000`）:
 
 ```bash
-npm run dev:netlify
+npm run dev
 ```
 
-> **注意**: `npm run dev` / `npm run local`（`nuxt dev` 単体）では DB 接続が解決されないため、カード API は動作しない。DB を使う開発は必ず `npm run dev:netlify` を使うこと。
+> **注意**: `npm run dev` 単体では API が動作しない（`/api` を `http://localhost:8888` へ中継しているため）。また、`server/`・`shared/` の変更を API に反映するには `npm run dev:worker` の再起動が必要。
 
-ローカル DB の補助コマンド:
-
-```bash
-npm run db:status
-```
-
-```bash
-npm run db:connect
-```
+ローカルのデータを初期化する（`npm run dev:worker` を停止してから実行する）:
 
 ```bash
 npm run db:reset
@@ -62,7 +51,7 @@ npm run db:reset
 
 開発環境の動作確認用に、ビンゴカードのテストデータを投入するシーダーを用意している。
 
-前提として `npm run dev:netlify` で開発サーバーが起動していること（カードの作成は開発サーバーの API 経由で行い、出目の記録日時だけはローカル DB へ直接書き戻す）。
+前提として `npm run dev:worker` で開発サーバーが起動していること。
 
 テストデータを投入する:
 
@@ -92,12 +81,11 @@ npm run db:clean
 | `【テストデータ】アーカイブさん`   | ビンゴ未達成のまま手動でアーカイブしたカード                                  |
 | `【テストデータ】やりこみさん`     | 同名 2 枚（斜めラインでビンゴ達成済み 1 枚＋進行中 1 枚）                     |
 
-出目の記録日時はカードごとに 2 〜 5 日へ分散し、全体では約 2 週間にまたがる。日付ごとの履歴表示も確認できる。記録日時は API では指定できないため、投入後にシーダーが日時だけをローカル DB へ直接書き戻している（そのため DB の接続先も必要になる）。
+出目の記録日時はカードごとに 2 〜 5 日へ分散し、全体では約 2 週間にまたがる。日付ごとの履歴表示も確認できる。記録日時は通常の API では指定できないため、投入後にシーダーが一括取り込み API（`/api/admin/import`）で日時だけを書き換えている。
 
 補足:
 
 - 接続先は既定で `http://localhost:8888`。変更する場合は環境変数 `BINGO_BASE_URL` を指定する（例: `BINGO_BASE_URL=http://localhost:3000 npm run db:seed`）。
-- DB の接続先は `netlify dev` が `.netlify/state.json` に保存したものを自動で使う。明示する場合は環境変数 `NETLIFY_DB_URL` を指定する。
 - 投入するカードの定義は `scripts/lib/testData.mjs` にある。
 
 ## ビルド
@@ -108,11 +96,20 @@ npm run db:clean
 npm run build
 ```
 
-ローカルで本番ビルドをプレビューする:
+ローカルで本番ビルドをプレビューする（`npm run dev:worker` と同じ）:
 
 ```bash
 npm run preview
 ```
+
+## デプロイ
+
+`main` ブランチへの push をきっかけに、GitHub Actions（`.github/workflows/ci.yml`）がチェックとテストの成功後に自動で本番へデプロイする。
+
+事前に、リポジトリの Settings → Secrets and variables → Actions へ次を登録しておく:
+
+- `CLOUDFLARE_API_TOKEN`: 「Edit Cloudflare Workers」テンプレートで作成した API トークン
+- `CLOUDFLARE_ACCOUNT_ID`: Cloudflare のアカウント ID
 
 ## コード品質
 

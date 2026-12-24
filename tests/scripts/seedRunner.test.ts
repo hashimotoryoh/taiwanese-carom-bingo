@@ -59,6 +59,15 @@ function makeFakeApi(
       rolls: rolls.get(id)!.map((r) => ({ ...r })),
       bingoAchieved,
     })),
+    overwriteCard: vi.fn(
+      async (_card: {
+        id: string
+        createdAt: number
+        updatedAt: number
+        bingoAchievedAt: number | null
+        rolls: { id: string; value: number; rolledAt: number }[]
+      }) => {},
+    ),
     deleteCard: vi.fn(async (id: string) => {
       deleted.push(id)
       cards.delete(id)
@@ -66,25 +75,9 @@ function makeFakeApi(
   }
 }
 
-/** DBのsqlテンプレートタグを模したスタブ。埋め込まれた値だけを記録する */
-function makeFakeSql() {
-  const calls: unknown[][] = []
-  const sql = vi.fn(async (_strings: TemplateStringsArray, ...values: unknown[]) => {
-    calls.push(values)
-  })
-  return Object.assign(sql, { calls })
-}
-
-/** updateCardDates が渡した値（順序は cardDb.mjs のUPDATE文に対応） */
-function dateUpdates(sql: ReturnType<typeof makeFakeSql>) {
-  return sql.calls.map(([createdAt, updatedAt, bingoAchievedAt, rollsJson, id]) => ({
-    createdAt,
-    updatedAt,
-    bingoAchievedAt,
-    rolls: JSON.parse(rollsJson as string),
-    id,
-  }))
-}
+/** 上書きAPIに渡されたカード */
+const overwritten = (api: ReturnType<typeof makeFakeApi>) =>
+  api.overwriteCard.mock.calls.map(([card]) => card)
 
 describe('removeAllCards', () => {
   it('テストデータ以外も含めてすべてのカードを削除する', async () => {
@@ -125,7 +118,7 @@ describe('seedTestCards', () => {
       { id: 'manual', name: '手動で作ったカード' },
     ])
 
-    await seedTestCards({ api, sql: makeFakeSql(), now: NOW })
+    await seedTestCards({ api, now: NOW })
 
     expect(api.deleted).toEqual(['old', 'manual'])
   })
@@ -133,7 +126,7 @@ describe('seedTestCards', () => {
   it('定義どおりのカードと出目を作成する', async () => {
     const api = makeFakeApi()
 
-    const created = await seedTestCards({ api, sql: makeFakeSql(), now: NOW })
+    const created = await seedTestCards({ api, now: NOW })
 
     expect(created).toBe(specs.length)
     expect(api.createCard.mock.calls.map((call) => call[0])).toEqual(specs.map((s) => s.draft))
@@ -145,7 +138,7 @@ describe('seedTestCards', () => {
   it('アーカイブ指定のカードだけをアーカイブする', async () => {
     const api = makeFakeApi()
 
-    await seedTestCards({ api, sql: makeFakeSql(), now: NOW })
+    await seedTestCards({ api, now: NOW })
 
     const expected = specs
       .map((spec, i) => ({ spec, id: `seeded-${i + 1}` }))
@@ -156,11 +149,10 @@ describe('seedTestCards', () => {
 
   it('出目の記録日時を定義どおりの日付へ書き換える', async () => {
     const api = makeFakeApi()
-    const sql = makeFakeSql()
 
-    await seedTestCards({ api, sql, now: NOW })
+    await seedTestCards({ api, now: NOW })
 
-    const updates = dateUpdates(sql)
+    const updates = overwritten(api)
     expect(updates).toHaveLength(specs.length)
     updates.forEach((update, i) => {
       const spec = specs[i]!
@@ -182,19 +174,19 @@ describe('seedTestCards', () => {
   })
 
   it('ビンゴ未達成のカードは達成日時をnullにする', async () => {
-    const sql = makeFakeSql()
+    const api = makeFakeApi()
 
-    await seedTestCards({ api: makeFakeApi(), sql, now: NOW })
+    await seedTestCards({ api, now: NOW })
 
-    expect(dateUpdates(sql).every((update) => update.bingoAchievedAt === null)).toBe(true)
+    expect(overwritten(api).every((update) => update.bingoAchievedAt === null)).toBe(true)
   })
 
   it('ビンゴ達成済みのカードは最後の出目の日時を達成日時にする', async () => {
-    const sql = makeFakeSql()
+    const api = makeFakeApi([], { bingoAchieved: true })
 
-    await seedTestCards({ api: makeFakeApi([], { bingoAchieved: true }), sql, now: NOW })
+    await seedTestCards({ api, now: NOW })
 
-    dateUpdates(sql).forEach((update, i) => {
+    overwritten(api).forEach((update, i) => {
       const spec = specs[i]!
       expect(update.bingoAchievedAt).toBe(spec.rolls.at(-1)?.rolledAt ?? spec.createdAt)
     })
@@ -208,9 +200,7 @@ describe('seedTestCards', () => {
       bingoAchieved: false,
     })) as typeof api.getCard
 
-    await expect(seedTestCards({ api, sql: makeFakeSql(), now: NOW })).rejects.toThrow(
-      '出目の件数が定義と一致しません',
-    )
+    await expect(seedTestCards({ api, now: NOW })).rejects.toThrow('出目の件数が定義と一致しません')
   })
 
   it('APIから返る出目の並びが定義と違えばエラーにする', async () => {
@@ -222,16 +212,14 @@ describe('seedTestCards', () => {
       return { ...card, rolls: card.rolls.map((r) => ({ ...r, value: r.value + 1 })) }
     }) as typeof api.getCard
 
-    await expect(seedTestCards({ api, sql: makeFakeSql(), now: NOW })).rejects.toThrow(
-      '出目の並びが定義と一致しません',
-    )
+    await expect(seedTestCards({ api, now: NOW })).rejects.toThrow('出目の並びが定義と一致しません')
   })
 
   it('作成したカードをログに出力する', async () => {
     const api = makeFakeApi()
     const log = vi.fn()
 
-    await seedTestCards({ api, sql: makeFakeSql(), log, now: NOW })
+    await seedTestCards({ api, log, now: NOW })
 
     const output = log.mock.calls.map((call) => call[0]).join('\n')
     for (const spec of specs) {

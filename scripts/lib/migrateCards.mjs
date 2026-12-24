@@ -1,0 +1,64 @@
+// 旧環境（Netlify）から新環境（Cloudflare）へカードを引き継ぐ手順。
+// エントリポイント（scripts/migrate-from-netlify.mjs）から呼ぶ。
+
+import { isDeepStrictEqual } from 'node:util'
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function fetchJson(url) {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`GET ${url} が失敗しました（HTTP ${res.status}）`)
+  return res.json()
+}
+
+/** 出目履歴込みの全カードを取得する */
+export const fetchCards = (baseUrl) => fetchJson(`${baseUrl}/api/records`)
+
+/** 並び順の違いを無視して、カードの内容が完全に一致するか */
+export function sameCards(a, b) {
+  const byId = (cards) => new Map(cards.map((card) => [card.id, card]))
+  return a.length === b.length && isDeepStrictEqual(byId(a), byId(b))
+}
+
+/**
+ * カードを一括で取り込む。
+ * シークレットの反映には時間差があり、その間は404が返るため再試行する。
+ */
+export async function importCards(baseUrl, token, cards, { attempts = 20, wait = 3_000 } = {}) {
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(`${baseUrl}/api/admin/import`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ cards }),
+    })
+    if (res.ok) return
+    if (res.status !== 404 || attempt >= attempts) {
+      throw new Error(`取り込みに失敗しました（HTTP ${res.status}）: ${await res.text()}`)
+    }
+    await sleep(wait)
+  }
+}
+
+/**
+ * 移行先が空の場合に限り、移行元の全カードを取り込んで照合する。
+ * 移行先にカードがあれば何もしない（移行後の記録を古いデータで上書きしないため）。
+ * @param withToken 一時的な認証トークンを有効にして処理を実行し、終わったら無効に戻す関数
+ * @returns 取り込んだ枚数。移行済みなら null
+ */
+export async function migrateCards({ source, target, withToken, log = () => {} }) {
+  if ((await fetchCards(target)).length > 0) {
+    log('移行先に既にカードがあるため、データ移行をスキップします')
+    return null
+  }
+  const cards = await fetchCards(source)
+  const rolls = cards.reduce((sum, card) => sum + card.rolls.length, 0)
+  log(`移行元: カード ${cards.length} 枚 / 出目 ${rolls} 件`)
+
+  await withToken((token) => importCards(target, token, cards))
+
+  if (!sameCards(cards, await fetchCards(target))) {
+    throw new Error('移行後のデータが移行元と一致しません')
+  }
+  log('移行元と移行先のデータが完全に一致することを確認しました')
+  return cards.length
+}

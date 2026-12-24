@@ -96,7 +96,7 @@ describe('createBingoApi', () => {
     const fetchMock = vi.fn().mockRejectedValue(new Error('ECONNREFUSED'))
     vi.stubGlobal('fetch', fetchMock)
 
-    await expect(createBingoApi(BASE).listCards()).rejects.toThrow('npm run dev:netlify')
+    await expect(createBingoApi(BASE).listCards()).rejects.toThrow('npm run dev:worker')
     // 接続エラーは再試行しない（起動していないだけなので待っても無駄）
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
