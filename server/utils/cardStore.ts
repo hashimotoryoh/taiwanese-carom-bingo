@@ -1,105 +1,45 @@
-import { getDatabase } from '@netlify/database'
-import type { BingoCard, BingoCardSummary } from '#shared/types/bingo'
+import type { DurableObjectNamespace } from '@cloudflare/workers-types'
+import type { H3Event } from 'h3'
+import type { CardStore, StoreResult } from '../durable/CardStore'
 
-const locks = new Map<string, Promise<unknown>>()
+export interface WorkerEnv {
+  CARD_STORE: DurableObjectNamespace<CardStore>
+  /** 一括取り込みAPIの認証トークン。未設定ならそのAPIは無効 */
+  ADMIN_TOKEN?: string
+}
+
+export function workerEnv(event: H3Event): WorkerEnv {
+  return event.context.cloudflare.env as WorkerEnv
+}
 
 /**
- * 同一キーへの処理を直列化する簡易ミューテックス。
- * 同一プロセス内でのread-modify-writeの競合（例: 連続パンチによるlost update）を防ぐ。
+ * カードを保持する Durable Object への窓口。カードの読み書きは必ずここを経由する。
+ * 全カードを1つのオブジェクトに置く。locationHint は初回作成時の配置先（利用者のいるアジア）の指定。
  */
-function withLock<T>(key: string, task: () => Promise<T>): Promise<T> {
-  const prev = locks.get(key) ?? Promise.resolve()
-  const run = prev.then(task, task)
-  const marker = run.catch(() => undefined)
-  locks.set(key, marker)
-  void marker.finally(() => {
-    if (locks.get(key) === marker) locks.delete(key)
-  })
-  return run
+export function useCardStore(event: H3Event) {
+  return workerEnv(event).CARD_STORE.getByName('cards', { locationHint: 'apac' })
 }
 
-/** カード単位の排他制御 */
-export function withCardLock<T>(id: string, task: () => Promise<T>): Promise<T> {
-  return withLock(`card:${id}`, task)
-}
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/** cardsテーブルの1行。BIGINT列はnode-postgresが文字列で返す */
-interface CardRow {
-  id: string
-  name: string
-  created_at: string
-  updated_at: string
-  numbers: BingoCard['numbers']
-  rolls: BingoCard['rolls']
-  archived: boolean
-  bingo_achieved: boolean
-  bingo_achieved_at: string | null
-}
-
-/** DB行をアプリの型へ変換する（BIGINT文字列の数値化を一元化。行アクセスは必ずここを通す） */
-function rowToCard(row: CardRow): BingoCard {
-  return {
-    id: row.id,
-    name: row.name,
-    createdAt: Number(row.created_at),
-    updatedAt: Number(row.updated_at),
-    numbers: row.numbers,
-    rolls: row.rolls ?? [],
-    archived: row.archived,
-    bingoAchieved: row.bingo_achieved,
-    bingoAchievedAt: row.bingo_achieved_at === null ? null : Number(row.bingo_achieved_at),
+/** ストアの結果から値を取り出す。想定内の失敗は対応するHTTPエラーに変換して投げる */
+export function unwrapStoreResult<T>(result: StoreResult<T>): T {
+  if (result.ok) return result.value
+  switch (result.reason) {
+    case 'invalid':
+      throw createError({
+        statusCode: 400,
+        message: '入力内容に誤りがあります。',
+        data: { errors: result.errors },
+      })
+    case 'card_not_found':
+      throw createError({
+        statusCode: 404,
+        message: '指定されたビンゴカードが見つかりませんでした。',
+      })
+    case 'roll_not_found':
+      throw createError({ statusCode: 404, message: '指定された記録が見つかりませんでした。' })
+    case 'archived':
+      throw createError({ statusCode: 409, message: 'アーカイブ済みのカードは変更できません。' })
+    case 'already_exists':
+      throw createError({ statusCode: 409, message: '同じIDのカードが既に存在します。' })
   }
-}
-
-export async function loadCardIndex(): Promise<BingoCardSummary[]> {
-  const { sql } = getDatabase()
-  const rows = await sql<CardRow>`SELECT * FROM cards ORDER BY created_at DESC`
-  return rows.map((row) => toSummary(rowToCard(row)))
-}
-
-/** 全カードを出目履歴込みで取得する（記録サマリーページの集計用） */
-export async function loadAllCards(): Promise<BingoCard[]> {
-  const { sql } = getDatabase()
-  const rows = await sql<CardRow>`SELECT * FROM cards ORDER BY created_at DESC`
-  return rows.map(rowToCard)
-}
-
-export async function loadCard(id: string): Promise<BingoCard | null> {
-  // 非UUID文字列をUUID列に渡すとpgがエラーを投げるため、事前に弾いて404挙動を維持する
-  if (!UUID_RE.test(id)) return null
-  const { sql } = getDatabase()
-  const rows = await sql<CardRow>`SELECT * FROM cards WHERE id = ${id}`
-  return rows[0] ? rowToCard(rows[0]) : null
-}
-
-export async function saveCard(card: BingoCard): Promise<void> {
-  const { sql } = getDatabase()
-  await sql`
-    INSERT INTO cards (
-      id, name, created_at, updated_at,
-      numbers, rolls,
-      archived, bingo_achieved, bingo_achieved_at
-    ) VALUES (
-      ${card.id}, ${card.name}, ${card.createdAt}, ${card.updatedAt},
-      ${JSON.stringify(card.numbers)}::jsonb,
-      ${JSON.stringify(card.rolls)}::jsonb,
-      ${card.archived}, ${card.bingoAchieved}, ${card.bingoAchievedAt}
-    )
-    ON CONFLICT (id) DO UPDATE SET
-      name = EXCLUDED.name,
-      updated_at = EXCLUDED.updated_at,
-      numbers = EXCLUDED.numbers,
-      rolls = EXCLUDED.rolls,
-      archived = EXCLUDED.archived,
-      bingo_achieved = EXCLUDED.bingo_achieved,
-      bingo_achieved_at = EXCLUDED.bingo_achieved_at
-  `
-}
-
-export async function removeCard(id: string): Promise<void> {
-  if (!UUID_RE.test(id)) return
-  const { sql } = getDatabase()
-  await sql`DELETE FROM cards WHERE id = ${id}`
 }

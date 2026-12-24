@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "command": "npm run dev:netlify",
+      "command": "npm run dev:worker",
       "name": "Dev Server",
       "request": "launch",
       "type": "node-terminal"

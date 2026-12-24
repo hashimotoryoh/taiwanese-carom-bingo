@@ -1,11 +1,7 @@
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
-  const card = await loadCard(id)
-  if (!card) {
-    throw createError({
-      statusCode: 404,
-      message: '指定されたビンゴカードが見つかりませんでした。',
-    })
-  }
-  return card
+  const card = await useCardStore(event).getCard(id)
+  return unwrapStoreResult(
+    card ? { ok: true, value: card } : { ok: false, reason: 'card_not_found' },
+  )
 })

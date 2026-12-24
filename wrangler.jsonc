@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // main と assets は `nuxt build` 時に Nitro が補い、.output/server/wrangler.json へ出力する
+  "name": "taiwanese-carom-bingo",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "durable_objects": {
+    "bindings": [{ "name": "CARD_STORE", "class_name": "CardStore" }],
+  },
+  // DOクラスの追加・改名・削除の履歴。適用済みの項目は書き換えず、末尾に追記すること
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CardStore"] }],
+}

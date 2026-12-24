@@ -3,7 +3,7 @@ name: CI
 on:
   push:
     branches:
-      - develop
+      - main
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
   workflow_dispatch:
@@ -172,6 +172,7 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && github.sha || env.BRANCH_NAME }}
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:

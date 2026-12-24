@@ -1,7 +1,6 @@
 // テストデータの投入・削除の手順。エントリポイント（scripts/seed.mjs・scripts/clean.mjs）から呼ぶ。
 
 import { buildTestCards } from './testData.mjs'
-import { updateCardDates } from './cardDb.mjs'
 
 /**
  * 開発環境のカードをすべて削除する。
@@ -19,9 +18,10 @@ export async function removeAllCards(api, log = () => {}) {
 
 /**
  * 投入済みのカードの日時をテストデータの定義どおりに書き換える。
- * 出目の記録日時は API では指定できず記録時刻になってしまうため、DB へ直接書き戻す。
+ * 出目の記録日時は API では指定できず記録時刻になってしまうため、
+ * 一括取り込みAPIで日時だけを差し替えて上書きする。
  */
-async function applyCardDates(api, sql, spec, cardId) {
+async function applyCardDates(api, spec, cardId) {
   const card = await api.getCard(cardId)
   if (card.rolls.length !== spec.rolls.length) {
     throw new Error(
@@ -36,8 +36,8 @@ async function applyCardDates(api, sql, spec, cardId) {
     return { ...roll, rolledAt: planned.rolledAt }
   })
   const lastRolledAt = rolls.at(-1)?.rolledAt ?? spec.createdAt
-  await updateCardDates(sql, {
-    id: card.id,
+  await api.overwriteCard({
+    ...card,
     createdAt: spec.createdAt,
     updatedAt: lastRolledAt,
     // ビンゴ成立は最後の出目の時点なので、達成日時もそこに合わせる
@@ -51,7 +51,7 @@ async function applyCardDates(api, sql, spec, cardId) {
  * 投入前に開発環境のカードをすべて削除するため、常にクリーンな状態になる。
  * @returns 作成したカード件数
  */
-export async function seedTestCards({ api, sql, log = () => {}, now = Date.now() }) {
+export async function seedTestCards({ api, log = () => {}, now = Date.now() }) {
   log('既存のカードを削除しています...')
   const removed = await removeAllCards(api, log)
   log(`  ${removed} 件削除しました`)
@@ -64,7 +64,7 @@ export async function seedTestCards({ api, sql, log = () => {}, now = Date.now()
       await api.recordRoll(created.id, roll.value)
     }
     if (spec.archive) await api.archiveCard(created.id)
-    await applyCardDates(api, sql, spec, created.id)
+    await applyCardDates(api, spec, created.id)
     log(`  作成: ${spec.name}（出目 ${spec.rolls.length} 件） — ${spec.description}`)
   }
   return cards.length

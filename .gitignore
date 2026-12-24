@@ -16,9 +16,9 @@ node_modules
 logs
 *.log
 
-# Netlify CLI
-.netlify
-deno.lock
+# Wrangler（ローカルのDurable Objectのデータを含む）
+.wrangler
+.dev.vars*
 
 # Misc
 .DS_Store

@@ -439,3 +439,30 @@ export function rollFrequencyStats(cards: BingoCard[]): RollFrequencyStats {
 
   return { counts, zScores, totalRolls, probability, expected, sigma }
 }
+
+/** 外部から受け取った値が、保存できるカードの形をしているか（ID の形式は保存側で検証する） */
+export function isBingoCard(value: unknown): value is BingoCard {
+  const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
+  if (!isObject(value) || !isObject(value.numbers) || !Array.isArray(value.rolls)) return false
+  const numbers = value.numbers
+  return (
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    Number.isFinite(value.createdAt) &&
+    Number.isFinite(value.updatedAt) &&
+    typeof value.archived === 'boolean' &&
+    typeof value.bingoAchieved === 'boolean' &&
+    (value.bingoAchievedAt === null || Number.isFinite(value.bingoAchievedAt)) &&
+    COLUMNS.every(({ key }) => {
+      const column = numbers[key]
+      return Array.isArray(column) && column.length === GRID_SIZE && column.every(Number.isInteger)
+    }) &&
+    value.rolls.every(
+      (roll) =>
+        isObject(roll) &&
+        typeof roll.id === 'string' &&
+        isValidRoll(roll.value) &&
+        Number.isFinite(roll.rolledAt),
+    )
+  )
+}

@@ -20,30 +20,5 @@ function parseDraft(body: unknown): DraftCard {
 
 export default defineEventHandler(async (event): Promise<BingoCard> => {
   const draft = parseDraft(await readBody(event))
-
-  const idx = await loadCardIndex()
-  const activeNames = idx.filter((c) => !c.archived).map((c) => c.name)
-  const errors = validateDraft(draft, activeNames)
-  if (errors.length > 0) {
-    throw createError({
-      statusCode: 400,
-      message: '入力内容に誤りがあります。',
-      data: { errors },
-    })
-  }
-
-  const now = Date.now()
-  const card: BingoCard = {
-    id: crypto.randomUUID(),
-    name: draft.name,
-    createdAt: now,
-    updatedAt: now,
-    numbers: draftToNumbers(draft),
-    rolls: [],
-    archived: false,
-    bingoAchieved: false,
-    bingoAchievedAt: null,
-  }
-  await saveCard(card)
-  return card
+  return unwrapStoreResult(await useCardStore(event).createCard(draft))
 })

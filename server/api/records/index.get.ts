@@ -1,3 +1,3 @@
-export default defineEventHandler(async () => {
-  return await loadAllCards()
+export default defineEventHandler(async (event) => {
+  return await useCardStore(event).listCards()
 })

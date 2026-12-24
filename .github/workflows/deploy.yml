@@ -1,0 +1,63 @@
+name: Deploy
+
+# リリースを公開したときだけ本番へデプロイする（下書きの作成では起動しない）
+on:
+  release:
+    types: [published]
+
+concurrency:
+  group: deploy-production
+  # デプロイを途中で打ち切らない
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout released commit
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Ensure the release is on main
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::main に含まれないコミットはデプロイできません"
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Check lint
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npm run test
+
+      - name: Build and deploy to Cloudflare Workers
+        run: npm run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ github.workspace }}/.wrangler-output.ndjson
+
+      # 移行先が空のときだけ取り込む。Netlify からの移行が完了したら、スクリプトごと削除する
+      - name: Migrate data from Netlify
+        run: node scripts/migrate-from-netlify.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ github.workspace }}/.wrangler-output.ndjson

@@ -90,6 +90,9 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
+      'cloudflare:workers': fileURLToPath(
+        new URL('./tests/setup/cloudflareWorkers.ts', import.meta.url),
+      ),
       '#shared': fileURLToPath(new URL('./shared', import.meta.url)),
       '#composables': fileURLToPath(new URL('./app/composables', import.meta.url)),
       '#utils': fileURLToPath(new URL('./app/utils', import.meta.url)),

@@ -5,24 +5,13 @@
  * スタブ／実装を用意し、本番と同じ呼び出し方でハンドラーをテストできるようにする。
  */
 import { ref, type Ref } from 'vue'
-import { vi } from 'vitest'
 import * as bingoUtils from '../../shared/utils/bingo'
 import * as cardStore from '../../server/utils/cardStore'
 
-// server/utils/cardStore.ts が依存する実DBアクセスをテスト全体でモックする。
-// 各テストは `import { getDatabase } from '@netlify/database'` して
-// `vi.mocked(getDatabase).mockReturnValue(...)` で戻り値を差し替える。
-vi.mock('@netlify/database', () => ({
-  getDatabase: vi.fn(() => {
-    throw new Error(
-      'getDatabase() はテスト内で vi.mocked(getDatabase).mockReturnValue(...) してください。',
-    )
-  }),
-}))
-
 export interface TestEvent {
-  context: { params?: Record<string, string> }
+  context: { params?: Record<string, string>; cloudflare?: { env: unknown } }
   _body?: unknown
+  _headers?: Record<string, string>
 }
 
 export interface HttpError extends Error {
@@ -39,6 +28,7 @@ interface CreateErrorInput {
 type NitroGlobals = typeof globalThis & {
   defineEventHandler: <THandler>(handler: THandler) => THandler
   getRouterParam: (event: TestEvent, name: string) => string | undefined
+  getHeader: (event: TestEvent, name: string) => string | undefined
   readBody: <T = unknown>(event: TestEvent) => Promise<T>
   createError: (input: CreateErrorInput) => HttpError
   useState: <T>(key: string, init: () => T) => Ref<T>
@@ -49,6 +39,8 @@ const g = globalThis as NitroGlobals
 g.defineEventHandler = (handler) => handler
 
 g.getRouterParam = (event, name) => event.context.params?.[name]
+
+g.getHeader = (event, name) => event._headers?.[name]
 
 g.readBody = async (event) => event._body as Awaited<ReturnType<typeof g.readBody>>
 
