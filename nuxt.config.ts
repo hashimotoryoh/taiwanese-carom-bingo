@@ -1,17 +1,11 @@
-import { execSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-// ビルド時のコミットハッシュを解決する。
-// GitHub Actions では GITHUB_SHA が渡されるためそれを優先し、
-// ローカルなど未設定の場合は git から短縮ハッシュを取得する。
-function resolveCommitHash(): string {
-  const fromEnv = process.env.GITHUB_SHA
-  if (fromEnv) return fromEnv.slice(0, 7)
-  try {
-    return execSync('git rev-parse --short HEAD').toString().trim()
-  } catch {
-    return 'unknown'
-  }
+// ビルド対象のリリース番号（タグ名）を解決する。
+// リリース公開で起動した GitHub Actions では GITHUB_REF_NAME にタグ名が入る。
+// それ以外（ローカルや CI）はリリース前のビルドなので 'dev' とする。
+function resolveReleaseVersion(): string {
+  const { GITHUB_REF_TYPE, GITHUB_REF_NAME } = process.env
+  return GITHUB_REF_TYPE === 'tag' && GITHUB_REF_NAME ? GITHUB_REF_NAME : 'dev'
 }
 
 // 全レスポンスに付けるセキュリティヘッダ。
@@ -44,8 +38,8 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
   runtimeConfig: {
     public: {
-      // フッター等で表示するビルド時のコミットハッシュ
-      commitHash: resolveCommitHash(),
+      // フッター等で表示するリリース番号
+      releaseVersion: resolveReleaseVersion(),
     },
   },
   $production: {

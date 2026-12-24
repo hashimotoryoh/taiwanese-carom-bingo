@@ -1,10 +1,9 @@
 <script setup lang="ts">
 const currentYear = new Date().getFullYear()
-const commitHash = useRuntimeConfig().public.commitHash
-// コミットハッシュが取得できなかった場合はリンクにしない
-const hasCommitHash = commitHash !== 'unknown'
-// コミットハッシュから GitHub のコミットページ URL を組み立てる
-const commitUrl = `https://github.com/hashimotoryoh/taiwanese-carom-bingo/commit/${commitHash}`
+const releaseVersion = useRuntimeConfig().public.releaseVersion
+// リリース以外のビルドには対応するリリースページがないため、リンクにしない
+const isRelease = releaseVersion !== 'dev'
+const releaseUrl = `https://github.com/hashimotoryoh/taiwanese-carom-bingo/releases/tag/${releaseVersion}`
 </script>
 
 <template>
@@ -20,10 +19,10 @@ const commitUrl = `https://github.com/hashimotoryoh/taiwanese-carom-bingo/commit
         >.
       </p>
       <p class="version">
-        <a v-if="hasCommitHash" :href="commitUrl" target="_blank" rel="noopener noreferrer">{{
-          commitHash
+        <a v-if="isRelease" :href="releaseUrl" target="_blank" rel="noopener noreferrer">{{
+          releaseVersion
         }}</a>
-        <template v-else>{{ commitHash }}</template>
+        <template v-else>{{ releaseVersion }}</template>
       </p>
     </div>
   </footer>
