@@ -96,8 +96,8 @@ export function createBingoApi(baseUrl = resolveBaseUrl(), { onRetry = () => {} 
     listCards: () => request('/api/cards'),
     /** カード1枚を出目履歴込みで取得する */
     getCard: (id) => request(`/api/cards/${id}`),
-    /** ドラフトからカードを作成する */
-    createCard: (draft) => request('/api/cards', { method: 'POST', body: draft }),
+    /** カードを作成する（番号はサーバーがランダムに決める） */
+    createCard: (name) => request('/api/cards', { method: 'POST', body: { name } }),
     /** 出目を1件記録する */
     recordRoll: (id, value) =>
       request(`/api/cards/${id}/rolls`, { method: 'POST', body: { value } }),

@@ -70,7 +70,7 @@ describe('createBingoApi', () => {
 
     await api.listCards()
     await api.getCard('a')
-    await api.createCard({ name: 'テスト' })
+    await api.createCard('テスト')
     await api.recordRoll('a', 42)
     await api.archiveCard('a')
     await api.deleteCard('a')

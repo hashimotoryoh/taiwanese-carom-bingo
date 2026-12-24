@@ -21,36 +21,24 @@ let store: CardStore
 const event = (params?: Record<string, string>, body?: unknown) =>
   makeEvent(params, body, { store })
 
-function draftBody(name: string) {
-  return {
-    name,
-    columns: {
-      B: [1, 2, 3, 4, 5],
-      I: [25, 26, 27, 28, 29],
-      N: [49, 50, 101, 52, 53],
-      G: [73, 74, 75, 76, 77],
-      O: [97, 98, 99, 100, 103],
-    },
-  }
-}
-
 beforeEach(() => {
   store = makeStore()
 })
 
 describe('カード作成〜ビンゴ達成〜削除の結合フロー', () => {
-  it('B列を1〜5まで出目記録すると1ラインでビンゴが成立し自動アーカイブされる', async () => {
-    const card = (await postCard(event({}, draftBody('結合太郎')))) as BingoCard
+  it('B列の5マスをすべて出目記録すると1ラインでビンゴが成立し自動アーカイブされる', async () => {
+    const card = (await postCard(event({}, { name: '結合太郎' }))) as BingoCard
 
     let summaries = (await getCards(event())) as BingoCardSummary[]
     expect(summaries.map((s) => s.id)).toContain(card.id)
     expect(summaries.find((s) => s.id === card.id)!.archived).toBe(false)
 
-    for (const value of [1, 2, 3, 4]) {
+    const [b1, b2, b3, b4, b5] = card.numbers.B
+    for (const value of [b1, b2, b3, b4]) {
       const res = await postRoll(event({ id: card.id }, { value }))
       expect(res.achievedNow).toBe(false)
     }
-    const finalRoll = await postRoll(event({ id: card.id }, { value: 5 }))
+    const finalRoll = await postRoll(event({ id: card.id }, { value: b5 }))
     expect(finalRoll.achievedNow).toBe(true)
     expect(finalRoll.card.archived).toBe(true)
     expect(finalRoll.card.bingoAchieved).toBe(true)
@@ -64,8 +52,8 @@ describe('カード作成〜ビンゴ達成〜削除の結合フロー', () => {
   })
 
   it('ビンゴ達成でアーカイブ済みになったカードへの追加出目・記録削除は409で拒否される', async () => {
-    const card = (await postCard(event({}, draftBody('拒否花子')))) as BingoCard
-    for (const value of [1, 2, 3, 4, 5]) {
+    const card = (await postCard(event({}, { name: '拒否花子' }))) as BingoCard
+    for (const value of card.numbers.B) {
       await postRoll(event({ id: card.id }, { value }))
     }
 
@@ -79,7 +67,7 @@ describe('カード作成〜ビンゴ達成〜削除の結合フロー', () => {
   })
 
   it('手動アーカイブしたカードは出目記録できないが、記録削除・完全削除は独立して機能する', async () => {
-    const card = (await postCard(event({}, draftBody('手動次郎')))) as BingoCard
+    const card = (await postCard(event({}, { name: '手動次郎' }))) as BingoCard
     const afterRoll = await postRoll(event({ id: card.id }, { value: 1 }))
     expect(afterRoll.achievedNow).toBe(false)
 

@@ -33,7 +33,6 @@ useBreadcrumbs(() => {
 
 const api = useBingoApi()
 const confetti = useConfetti()
-const draft = useDraftCard()
 
 const now = Date.now()
 
@@ -111,7 +110,6 @@ async function doDelete() {
 
 function gotoCreateNew() {
   justAchievedBingo.value = false
-  draft.value = null
   navigateTo('/card/create')
 }
 </script>

@@ -49,12 +49,6 @@ export interface BingoCardSummary {
   rollCount: number
 }
 
-/** 作成ページ〜確認ページ間で受け渡すドラフト（未入力マスはnull） */
-export interface DraftCard {
-  name: string
-  columns: Record<ColumnKey, (number | null)[]>
-}
-
 /** 出目記録APIのレスポンス */
 export interface RollResult {
   card: BingoCard

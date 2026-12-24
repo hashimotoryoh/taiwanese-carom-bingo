@@ -13,7 +13,6 @@ import { NuxtLinkStub } from '../setup/NuxtLinkStub'
 import { navigateTo, useFetch, useRoute } from '../setup/nuxtStubs'
 import { useBingoApi } from '../../app/composables/useBingoApi'
 import { useConfetti } from '../../app/composables/useConfetti'
-import { useDraftCard } from '../../app/composables/useDraftCard'
 import { resetTestState } from '../setup/nitroGlobals'
 import { useBreadcrumbsState } from '../../app/composables/useBreadcrumbs'
 import { makeCard, makeRoll } from '../setup/fixtures'
@@ -216,7 +215,7 @@ describe('card/[id].vue', () => {
     expect(wrapper.text()).toContain('アーカイブ済み')
   })
 
-  it('ビンゴ達成モーダルの「新しいカードを作成する」でドラフトをクリアし作成ページへ遷移する', async () => {
+  it('ビンゴ達成モーダルの「新しいカードを作成する」で作成ページへ遷移する', async () => {
     const card = makeCard()
     const achievedCard = makeCard({ bingoAchieved: true, archived: true })
     const recordRoll = vi.fn().mockResolvedValue({
@@ -233,7 +232,6 @@ describe('card/[id].vue', () => {
       refresh: vi.fn(),
       error: ref(null),
     })
-    useDraftCard().value = { name: '前回の下書き', columns: { B: [], I: [], N: [], G: [], O: [] } }
     const wrapper = mount(CardIdPage, { global })
 
     await wrapper.findComponent(RollInput).vm.$emit('record', 5)
@@ -241,7 +239,6 @@ describe('card/[id].vue', () => {
 
     await wrapper.find('.btn-gold').trigger('click')
     expect(navigateTo).toHaveBeenCalledWith('/card/create')
-    expect(useDraftCard().value).toBeNull()
     expect(wrapper.find('.bingo-modal').exists()).toBe(false)
   })
 

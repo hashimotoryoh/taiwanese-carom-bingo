@@ -8,7 +8,7 @@ import { buildTestCards } from '../../scripts/lib/testData.mjs'
 interface TestCardSpec {
   key: string
   name: string
-  draft: { name: string; columns: Record<ColumnKey, number[]> }
+  numbers: Record<ColumnKey, number[]>
   rolls: { value: number; rolledAt: number }[]
   createdAt: number
   archive: boolean
@@ -41,11 +41,11 @@ function makeFakeApi(
     archived,
     deleted,
     listCards: vi.fn(async () => [...cards.values()]),
-    createCard: vi.fn(async (draft: { name: string }) => {
+    createCard: vi.fn(async (name: string) => {
       const id = `seeded-${++seq}`
-      cards.set(id, { id, name: draft.name, archived: false })
+      cards.set(id, { id, name, archived: false })
       rolls.set(id, [])
-      return { id, name: draft.name }
+      return { id, name }
     }),
     recordRoll: vi.fn(async (id: string, value: number) => {
       rolls.get(id)!.push({ id: `roll-${++rollSeq}`, value, rolledAt: RECORDED_AT })
@@ -62,6 +62,7 @@ function makeFakeApi(
     overwriteCard: vi.fn(
       async (_card: {
         id: string
+        numbers?: Record<ColumnKey, number[]>
         createdAt: number
         updatedAt: number
         bingoAchievedAt: number | null
@@ -75,9 +76,9 @@ function makeFakeApi(
   }
 }
 
-/** 上書きAPIに渡されたカード */
+/** 日時の書き換えで上書きAPIに渡されたカード（番号の差し替えは numbers を持つので除く） */
 const overwritten = (api: ReturnType<typeof makeFakeApi>) =>
-  api.overwriteCard.mock.calls.map(([card]) => card)
+  api.overwriteCard.mock.calls.map(([card]) => card).filter((card) => !card.numbers)
 
 describe('removeAllCards', () => {
   it('テストデータ以外も含めてすべてのカードを削除する', async () => {
@@ -129,10 +130,24 @@ describe('seedTestCards', () => {
     const created = await seedTestCards({ api, now: NOW })
 
     expect(created).toBe(specs.length)
-    expect(api.createCard.mock.calls.map((call) => call[0])).toEqual(specs.map((s) => s.draft))
+    expect(api.createCard.mock.calls.map((call) => call[0])).toEqual(specs.map((s) => s.name))
     expect([...api.rolls.values()].map((rolls) => rolls.map((r) => r.value))).toEqual(
       specs.map((s) => s.rolls.map((r) => r.value)),
     )
+  })
+
+  it('出目を記録する前に、番号を定義どおりへ差し替える', async () => {
+    const api = makeFakeApi()
+    const rolledWhenReplaced: number[] = []
+    api.overwriteCard.mockImplementation(async (card) => {
+      if (card.numbers) rolledWhenReplaced.push(api.rolls.get(card.id)!.length)
+    })
+
+    await seedTestCards({ api, now: NOW })
+
+    const replaced = api.overwriteCard.mock.calls.map(([card]) => card).filter((c) => c.numbers)
+    expect(replaced.map((c) => c.numbers)).toEqual(specs.map((s) => s.numbers))
+    expect(rolledWhenReplaced).toEqual(specs.map(() => 0))
   })
 
   it('アーカイブ指定のカードだけをアーカイブする', async () => {

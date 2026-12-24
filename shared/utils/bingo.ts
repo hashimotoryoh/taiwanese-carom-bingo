@@ -1,4 +1,4 @@
-import type { BingoCard, ColumnDef, ColumnKey, DraftCard, Roll } from '../types/bingo'
+import type { BingoCard, ColumnDef, ColumnKey, Roll } from '../types/bingo'
 import { startOfDay } from './date'
 
 export const COLUMNS: ColumnDef[] = [
@@ -85,12 +85,6 @@ export function buildPunchedAt(card: BingoCard): Record<ColumnKey, (number | nul
   return at
 }
 
-export function blankDraft(): DraftCard {
-  const columns = emptyColumns<number | null>(null)
-  columns.N[FREE_ROW] = FREE_VALUE
-  return { name: '', columns }
-}
-
 /** [列インデックス, 行] の組で構成される全12ライン（横5・縦5・斜め2） */
 export function lineList(): [number, number][][] {
   const lines: [number, number][][] = []
@@ -164,52 +158,24 @@ export function randomUnique(
 }
 
 /**
- * ドラフトのバリデーション。エラー文言の配列を返す（正常時は空配列）。
+ * カード名のバリデーション。エラー文言の配列を返す（正常時は空配列）。
  * @param activeNames 進行中（未アーカイブ）カードの名前一覧。重複チェックに使う
  */
-export function validateDraft(draft: DraftCard, activeNames: string[]): string[] {
-  const errs: string[] = []
-  if (!draft.name) {
-    errs.push('あなたのお名前を入力してください。')
-  } else if (activeNames.includes(draft.name)) {
-    errs.push('その名前のビンゴカードは既に使用中です。別の名前を入力してください。')
+export function validateCardName(name: string, activeNames: string[]): string[] {
+  if (!name) return ['あなたのお名前を入力してください。']
+  if (activeNames.includes(name)) {
+    return ['その名前のビンゴカードは既に使用中です。別の名前を入力してください。']
   }
-  const allValues: number[] = []
-  COLUMNS.forEach((col) => {
-    for (let r = 0; r < GRID_SIZE; r++) {
-      if (col.key === 'N' && r === FREE_ROW) continue
-      const v = draft.columns[col.key][r]
-      if (v === null || v === undefined || Number.isNaN(v)) {
-        errs.push(`${col.label}列に未入力のマスがあります。`)
-        continue
-      }
-      if (col.key === 'O' && v === FREE_VALUE) {
-        errs.push(`O列に ${FREE_VALUE} は指定できません（センターマス専用の数字です）。`)
-        continue
-      }
-      if (v < col.min || v > col.max) {
-        errs.push(
-          `${col.label}列は ${col.min} ~ ${col.max} の範囲で入力してください（入力値: ${v}）。`,
-        )
-        continue
-      }
-      allValues.push(v)
-    }
-  })
-  const dup = allValues.filter((v, i) => allValues.indexOf(v) !== i)
-  if (dup.length > 0) {
-    errs.push(
-      `同じ数字を複数のマスに指定することはできません（${[...new Set(dup)].sort((a, b) => a - b).join(', ')}）。`,
-    )
-  }
-  return [...new Set(errs)]
+  return []
 }
 
-/** ドラフトからカードの numbers を組み立てる（センターマスは固定値で上書き） */
-export function draftToNumbers(draft: DraftCard): Record<ColumnKey, number[]> {
-  const numbers = Object.fromEntries(
-    COLUMNS.map((c) => [c.key, draft.columns[c.key].map((v) => v ?? 0)]),
-  ) as Record<ColumnKey, number[]>
+/** カードの番号を列レンジ内で重複なくランダムに決める（センターマスは固定値） */
+export function randomNumbers(): Record<ColumnKey, number[]> {
+  const numbers = emptyColumns(0)
+  for (const col of COLUMNS) {
+    // 固定値はO列のレンジに含まれるため、センターマスと重複しないよう除外する
+    numbers[col.key] = randomUnique(col.min, col.max, GRID_SIZE, [FREE_VALUE])
+  }
   numbers.N[FREE_ROW] = FREE_VALUE
   return numbers
 }

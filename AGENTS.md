@@ -59,7 +59,7 @@ npm run db:seed         # テストデータを投入する（投入前に開発
 npm run db:clean        # 開発環境のカードをすべて削除する
 ```
 
-カードの作成は開発サーバーの API 経由で行い、バリデーションやビンゴ自動判定をアプリ本体と同じ経路に通す。ただし出目の記録日時（`rolledAt`）だけは通常の API で指定できないため、投入後に一括取り込み API（`/api/admin/import`）で日時のみ書き換えて複数日に分散させている。カード名は `【テストデータ】` 始まり。**削除は接続先のカードをすべて消す**ため、接続先が `localhost` / `127.0.0.1` 以外の場合はエラーで中断する。投入するカードの定義は `scripts/lib/testData.mjs`。
+カードの作成は開発サーバーの API 経由で行い、バリデーションやビンゴ自動判定をアプリ本体と同じ経路に通す。ただしカードの番号と出目の記録日時（`rolledAt`）は通常の API で指定できないため、一括取り込み API（`/api/admin/import`）で書き換えている（番号は作成直後、日時は出目の記録後に複数日へ分散）。カード名は `【テストデータ】` 始まり。**削除は接続先のカードをすべて消す**ため、接続先が `localhost` / `127.0.0.1` 以外の場合はエラーで中断する。投入するカードの定義は `scripts/lib/testData.mjs`。
 
 本番ビルド・プレビュー:
 
@@ -110,6 +110,7 @@ Node バージョンは `.node-version`（24.24.0）に従うこと。
 ### データモデルとビンゴ判定の設計
 
 - `BingoCard`（`shared/types/bingo.ts`）が正規の永続化単位。列は `B`(1-24) `I`(25-48) `N`(49-72) `G`(73-96) `O`(97-120) の `ColumnDef`（`shared/utils/bingo.ts` の `COLUMNS`）で定義され、5x5 グリッドの `N` 列中央（`FREE_ROW=2`）は固定値 `FREE_VALUE=101` を持つフリーマス。
+- **カードの番号は利用者が選べず、作成時に `CardStore.createCard()` が `randomNumbers()`（`shared/utils/bingo.ts`）でランダムに決める。** 配置が最適解に収束して全員同じカードになるのを防ぐための仕様で、`POST /api/cards` は名前だけを受け取り、番号が送られてきても無視する。
 - **パンチ状態（マスが開いているか）は保存されず、`rolls`（出目履歴）から都度導出される。** `buildPunched()` / `buildPunchedAt()`（`shared/utils/bingo.ts`）がその導出ロジック。`rolls` を単一の真実源とする設計である。新しい派生値が必要になっても、`rolls` に書き戻すのではなくこの導出関数群に追加すること。
 - ビンゴ達成判定は `POST /api/cards/:id/rolls`（`CardStore.addRoll()`）で行う。1 ラインでも完成した瞬間にカードを自動的に `archived: true` / `bingoAchieved: true` にし、以降そのカードへの変更（出目記録・削除）は 409 で拒否する。
 - ゾロ目（`isZorome`、2 桁以上の全桁同一数字）は統計上「マイナス値」として平均出目に効かせる特別ルールがある（`computeRollStatsFromRolls`）。
@@ -126,7 +127,7 @@ Node バージョンは `.node-version`（24.24.0）に従うこと。
 
 ### フロントエンド
 
-- ページは `app/pages/` にファイルベースルーティングで配置：一覧（`index.vue`）、カード作成〜確認（`card/create.vue` → `card/confirm.vue`、ドラフトは `useDraftCard`（`useState` によるページ間共有、リロードで消える）で受け渡し）、カード詳細・出目記録（`card/[id].vue`）、アーカイブ一覧（`card/archived.vue`）、個人ごとの記録集計（`stats/[name].vue`）と全体集計（`stats/index.vue`）。統計 API のパスは `/api/records` のまま。
+- ページは `app/pages/` にファイルベースルーティングで配置：一覧（`index.vue`）、カード作成（`card/create.vue`、入力は名前のみ）、カード詳細・出目記録（`card/[id].vue`）、アーカイブ一覧（`card/archived.vue`）、個人ごとの記録集計（`stats/[name].vue`）と全体集計（`stats/index.vue`）。統計 API のパスは `/api/records` のまま。
 - `useBingoApi`（`app/composables/useBingoApi.ts`）が `server/api` への `$fetch` 呼び出しを薄くラップする唯一の窓口。新しい API エンドポイントを追加したら、対応するメソッドをここに足す。
 - `useConfetti` / `useRulesModal` はページ横断で共有する UI 状態（それぞれ紙吹雪演出のトリガー、ルール説明モーダルの開閉）を `useState` で保持する。
 - グラフ（`RollAverageTrendChart`）はライブラリを使わずインライン SVG で描く。表示レンジやラベル間引きの計算は `app/utils/chart.ts` に切り出してある。横の目安線はデータによらず常に 0・40・80 の3本で、表示レンジにも必ず含める。SVG の `viewBox` は `useElementWidth`（`ResizeObserver`）で測った実寸に合わせており、1 単位 = 1 CSS ピクセルになるため文字サイズは CSS の `px` 指定がそのまま効く。
