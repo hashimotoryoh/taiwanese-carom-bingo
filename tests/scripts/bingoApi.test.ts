@@ -50,9 +50,9 @@ describe('assertLocalBaseUrl', () => {
   })
 
   it('ローカル以外の接続先はエラーにする（全削除を伴うため）', () => {
-    expect(() => assertLocalBaseUrl('https://taiwanese-carom-bingo.netlify.app')).toThrow(
-      'ローカルの開発環境以外へは実行できません',
-    )
+    expect(() =>
+      assertLocalBaseUrl('https://taiwanese-carom-bingo.hashimotoryoh.workers.dev'),
+    ).toThrow('ローカルの開発環境以外へは実行できません')
   })
 })
 

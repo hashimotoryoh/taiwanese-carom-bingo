@@ -147,7 +147,7 @@ export class CardStore extends DurableObject {
   }
 
   /**
-   * カードをID・日時・履歴ごとそのまま書き込む（データ移行とテストデータ投入用）。
+   * カードをID・日時・履歴ごとそのまま書き込む（テストデータ投入用）。
    * 既定では既存カードを上書きせず、1枚でも重複があれば何も書き込まない。
    */
   importCards(cards: BingoCard[], overwrite = false): StoreResult<number> {
