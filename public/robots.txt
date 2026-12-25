@@ -1,2 +1,4 @@
+# 検索結果に載せないための noindex（X-Robots-Tag ヘッダと meta タグ）をクローラーに読ませるため、
+# クロールは許可する。Disallow にすると noindex が読まれず、URL だけが検索結果に載ることがある。
 User-Agent: *
-Disallow: /
+Disallow:

@@ -105,7 +105,7 @@ Node バージョンは `.node-version`（24.24.0）に従うこと。
 - `server/worker.ts` — 本番ビルドの Worker エントリ。Nitro 標準のハンドラーに加えて `CardStore` を export する。
 - `shared/` — クライアント・サーバー共通のドメインロジック（`types/bingo.ts` の型定義、`utils/bingo.ts` のビンゴ判定ロジック、`utils/date.ts` の日付整形）。Nuxt の自動インポートで `#shared/...` として参照され、`vitest.config.ts` でも同じエイリアスを解決している。
 - `wrangler.jsonc` — Worker の設定。`main` と `assets` はビルド時に Nitro が補う。`migrations` は Durable Object のクラスの追加・改名・削除の履歴であり、適用済みの項目は書き換えずに追記する。
-- `nuxt.config.ts` の `routeRules` — 全レスポンスのセキュリティヘッダ。`public/_headers` は Worker が返す HTML や API に効かないため使わない。
+- `nuxt.config.ts` の `routeRules` — 全レスポンスのセキュリティヘッダ。`public/_headers` は Worker が返す HTML や API に効かないため使わない。検索よけの `X-Robots-Tag: noindex` もここで付ける。クローラーに `noindex` を読ませるため、`public/robots.txt` でクロールを禁止しないこと。
 
 ### データモデルとビンゴ判定の設計
 
