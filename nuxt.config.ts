@@ -8,9 +8,15 @@ function resolveReleaseVersion(): string {
   return GITHUB_REF_TYPE === 'tag' && GITHUB_REF_NAME ? GITHUB_REF_NAME : 'dev'
 }
 
+// 検索結果に載せないための指定。HTML の meta タグと X-Robots-Tag ヘッダの両方で使う。
+// クローラーに読ませる必要があるため、public/robots.txt でクロールを禁止しないこと。
+const robotsDirectives = 'noindex, nofollow, noarchive, nosnippet'
+
 // 全レスポンスに付けるセキュリティヘッダ。
 // アクセス制御ではなく、多層防御と URL 漏洩の抑制が目的。
 const securityHeaders = {
+  // meta タグを書けない API や画像も含めて、検索エンジンに登録させない
+  'X-Robots-Tag': robotsDirectives,
   // アクセス元 URL を Referer ヘッダに載せない（外部フォント取得や外部リンク遷移時の URL 漏洩を抑制）
   'Referrer-Policy': 'no-referrer',
   // Content-Type を無視した MIME スニッフィングを禁止する
@@ -62,7 +68,7 @@ export default defineNuxtConfig({
     head: {
       htmlAttrs: { lang: 'ja' },
       title: 'カイルンBINGO',
-      meta: [{ name: 'robots', content: 'noindex, nofollow, noarchive, nosnippet' }],
+      meta: [{ name: 'robots', content: robotsDirectives }],
       link: [
         { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
         { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' },
